@@ -109,11 +109,11 @@ credentials, caches or history. Emails stay in your local
 `AIOC_ANTIGRAVITY_ACCOUNTS` environment variable and never sent anywhere
 except to Google's own endpoints as part of the existing sign-in.
 
-When upgrading from a version without Antigravity accounts, restart Dux Shell
-once (`dms restart`) so Qt discovers the new `accounts/` JavaScript module. Dux
-Shell reads `plugin_settings.json` only at start-up, so an account added by
-editing that file by hand also needs a restart; accounts added in settings
-apply at the next refresh.
+The `accounts/` JavaScript module ships in a directory of its own, so an
+upgrade loads it without restarting Dux Shell. Dux Shell reads
+`plugin_settings.json` only at start-up, so an account added by editing that
+file by hand needs a restart (`dms restart`); accounts added in settings apply
+at the next refresh.
 
 When upgrading from a version without Claude profiles, restart Dux Shell once
 (`dms restart`) so Qt discovers the new JavaScript module; later profile changes
