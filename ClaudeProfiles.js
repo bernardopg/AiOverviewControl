@@ -50,8 +50,11 @@ function details(provider, profiles, now) {
     }
     function rate(window) {
         if (!window || typeof window !== "object") return null;
+        // resetDescription names the window: a usage-billed seat's primary
+        // window is its spend cap, not a session (issue #148).
         return {percent: num(window.usedPercent), resetsAt: window.resetsAt || null,
-            windowMinutes: num(window.windowMinutes) || null};
+            windowMinutes: num(window.windowMinutes) || null,
+            resetDescription: typeof window.resetDescription === "string" ? window.resetDescription : null};
     }
     function pairs(text) {
         const result = [];

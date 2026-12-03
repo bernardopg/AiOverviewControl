@@ -101,7 +101,7 @@ ShellRoot {
             extraUsage: {enabled: false}
         };
         const usage = {
-            primary: {usedPercent: 30, resetsAt: "2026-10-10T15:00:00Z", windowMinutes: 300},
+            primary: {usedPercent: 30, resetsAt: "2026-10-10T15:00:00Z", windowMinutes: 300, resetDescription: "Monthly spend"},
             secondary: {usedPercent: 60, resetsAt: "2026-10-12T00:00:00Z"},
             tertiary: {usedPercent: 40, resetsAt: "2026-10-12T00:00:00Z"}
         };
@@ -128,6 +128,9 @@ ShellRoot {
             // The window length travels with each details window, so the
             // panel paces it like any other quota window; none reads null.
             d && d.session.windowMinutes === 300 && d.weekly.windowMinutes === null,
+            // The window keeps its name, so a usage-billed seat's spend cap
+            // is not labelled as a session (issue #148).
+            d && d.session.resetDescription === "Monthly spend" && d.weekly.resetDescription === null,
             d && d.scoped && d.scoped.model === "Fable" && d.scoped.percent === 40 && d.scoped.windowMinutes === null,
             d && Math.abs(d.monthProjection - 31) < 1e-9,
             failed !== null && failed.session === null && failed.weekly === null && failed.weekTokens === 1000

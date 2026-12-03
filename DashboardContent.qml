@@ -3427,7 +3427,7 @@ PopoutComponent {
                             readonly property var window: claudePanel.view.session
                             width: parent.width
                             visible: !!window
-                            label: root.t("window.session", "Session")
+                            label: window ? root.windowLabel(window, root.t("window.session", "Session")) : ""
                             percent: window ? window.percent : 0
                             aside: {
                                 if (!window)
