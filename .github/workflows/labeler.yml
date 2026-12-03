@@ -23,7 +23,11 @@ jobs:
       pull-requests: write
     steps:
       # actions/labeler reads .github/labeler.yml from the base ref; it does not
-      # check out or run PR code, so pull_request_target is safe here.
+      # check out or run PR code, so pull_request_target is safe here. GitHub
+      # blocks pull_request_target in public repositories by default since
+      # 2026-12-02; the repository Actions policy in
+      # .github/repository-rules/labeler-pull-request-target.json allows it for
+      # this workflow only (docs/repository-rules.md).
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           sync-labels: true
