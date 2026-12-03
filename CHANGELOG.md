@@ -6,6 +6,10 @@
 
 - **Antigravity** shows every cloud quota pool again for accounts whose pools depend on the client identity. Google now gives each account its quota pools per User-Agent: one account receives **Gemini Models** only when asked as the `agy` CLI (`antigravity/cli/*`), another receives **Claude & OpenAI Models** only as the IDE (`antigravity/ide/*`), so switching the default identity would fix one and break the other. The adapter now asks the cloud quota summary as both identities and merges the groups; a failed second answer leaves the first one unchanged, and setting `ANTIGRAVITY_USER_AGENT` pins a single identity as before. Covered by `tests/test-antigravity-live.sh` (#144).
 
+### Project
+
+- Bump `ossf/scorecard-action` to v2.6.0 and `github/codeql-action/upload-sarif` to v4.39.4 for the Scorecard workflow, once past the seven-day quarantine.
+
 ### Thanks
 
 - Thanks to [@SlobCoder](https://github.com/SlobCoder) for the report (#144), which pinned the missing Gemini pool to the User-Agent with a version-by-version matrix and a tested workaround.
