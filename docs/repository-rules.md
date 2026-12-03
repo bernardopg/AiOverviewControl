@@ -1,8 +1,9 @@
 # Repository branch rules and rulesets
 
 The desired GitHub policies are versioned in
-`.github/repository-rules/main.json` and `release-tags.json`. They are repository
-rulesets, not workflows that silently grant themselves administrative access.
+`.github/repository-rules/main.json` and `release-tags.json`, which are repository
+rulesets, and `labeler-pull-request-target.json`, a repository Actions event
+policy. They are not workflows that silently grant themselves administrative access.
 Applying or changing them requires repository admin permission; review both the
 committed policy and the live GitHub policy after any administrative change.
 
@@ -59,6 +60,23 @@ the manifest. Tag creation alone does not prove CI: the release workflow separat
 enforces tag/manifest agreement, main ancestry, full reusable CI and validated
 release notes before publishing assets.
 
+## Actions event policy for the labeler
+
+Since 2026-12-02 GitHub blocks the `pull_request_target` event in public
+repositories unless an Actions event policy allows it. Without one, every
+Labeler run ends in **Startup failure** with "GitHub restricts
+`pull_request_target` on public repositories by default"
+([Securely using `pull_request_target`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)).
+
+`Labeler: allow pull_request_target`
+(`.github/repository-rules/labeler-pull-request-target.json`) is an active
+repository Actions policy that targets only `.github/workflows/labeler.yml` and
+allows only `pull_request_target` for it. The labeler needs that event to label
+pull requests from forks, whose `pull_request` token is read-only. It reads
+`.github/labeler.yml` from the base branch and never checks out or runs pull
+request code. Every other workflow stays under GitHub's default policy, so a
+new `pull_request_target` workflow does not run until a policy names it.
+
 ## Apply and audit
 
 Use admin-authenticated GitHub tooling, preserving any unrelated rulesets. For a
@@ -70,6 +88,14 @@ gh api --method POST repos/OWNER/REPO/rulesets --input .github/repository-rules/
 gh api repos/OWNER/REPO/rulesets
 # Read each returned ID and compare the enforcement, scope and complete rule set.
 gh api repos/OWNER/REPO/rulesets/RULESET_ID
+```
+
+The labeler's Actions event policy has its own endpoint:
+
+```bash
+gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' \
+  repos/OWNER/REPO/actions/policies --input .github/repository-rules/labeler-pull-request-target.json
+gh api -H 'X-GitHub-Api-Version: 2026-03-10' repos/OWNER/REPO/actions/policies
 ```
 
 Do not use an admin bypass or disable checks to fix an empty changelog. Repair the
