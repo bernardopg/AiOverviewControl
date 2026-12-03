@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+## 2.7.0 - 2026-12-03
+
 ### Added
 
-- **Antigravity accounts**: track each Google account signed in to Antigravity as its own provider (`antigravity-<id>`), with its own card, bar pill, pin, bar window, alerts and IPC focus target, the way Claude profiles work. Settings → **Antigravity accounts** lists the accounts the adapter can read (**Find signed-in accounts** → **Track**) or adds one by email; each card reads only the session signed in to that email, says so when that account is not signed in or its session fails to refresh, and shows the plan name Google reports for it. The combined `antigravity` card keeps listing every account. Up to 16 accounts, stored as `antigravityAccounts` in the local plugin settings. Covered by `tests/test-antigravity-accounts.sh`, the QML smoke test and the widget runtime test. Upgrading needs one `dms restart` for the new `accounts/` module.
+- **Antigravity accounts**: track each Google account signed in to Antigravity as its own provider (`antigravity-<id>`), with its own card, bar pill, pin, bar window, alerts and IPC focus target, the way Claude profiles work. Settings → **Antigravity accounts** lists the accounts the adapter can read (**Find signed-in accounts** → **Track**) or adds one by email; each card reads only the session signed in to that email, says so when that account is not signed in or its session fails to refresh, and shows the plan name Google reports for it. The combined `antigravity` card keeps listing every account. Up to 16 accounts, stored as `antigravityAccounts` in the local plugin settings. Covered by `tests/test-antigravity-accounts.sh`, the QML smoke test and the widget runtime test. The new `accounts/` module ships in its own directory, so the upgrade needs no restart.
 
 ### Docs
 
