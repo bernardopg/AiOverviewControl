@@ -148,6 +148,8 @@ The normal Antigravity view shows separate 5-hour and weekly windows for **Gemin
 
 While the Antigravity app is open, the account it is signed in to is read from the app's own language server, which can report pools the cloud endpoint leaves out (the Gemini group, for example); that account then shows **Antigravity app (local language server)** as its sign-in method. The server is found through the hub daemon descriptors Antigravity 2.34+ writes to `~/.gemini/antigravity/daemon/hub_*.json` (older builds: by its executable, `…/resources/bin/language_server`, and the `--csrf_token` on its command line), contacted only on loopback ports that process itself listens on, and its answer is used only for the account whose email it reports, so another signed-in account keeps its own cloud numbers. Set `ANTIGRAVITY_NO_LOCAL_RPC=1` in the shell's environment to skip it.
 
+If one pool is missing from the card although the app shows it (only **Claude & OpenAI Models**, or only **Gemini Models**), check that `ANTIGRAVITY_USER_AGENT` is not set in the shell's environment. Google gives each account its pools per client identity, and the adapter only merges the IDE and `agy` CLI answers while that variable is unset.
+
 If the result looks inconsistent with the Antigravity Models screen, refresh the plugin and check the raw response without exposing credentials:
 
 ```bash

@@ -10,6 +10,11 @@ fetch_antigravity_native() {
   # Gemini Models quota pool is gated on User-Agent version >= 2.6.0 (issue #133).
   local client_version="${ANTIGRAVITY_CLIENT_VERSION:-2.6.0}"
   local user_agent="${ANTIGRAVITY_USER_AGENT:-antigravity/ide/${client_version} darwin/arm64}"
+  # Quota pools are rolled out per client identity and per account (issue
+  # #144), so the default also asks as the CLI and merges both answers. An
+  # explicit ANTIGRAVITY_USER_AGENT pins a single identity.
+  local alt_user_agent=""
+  [ -n "${ANTIGRAVITY_USER_AGENT:-}" ] || alt_user_agent="antigravity/cli/${client_version} darwin/arm64"
   local platform="${ANTIGRAVITY_PLATFORM:-3}"
   local accounts_file account_errors_file request_error_file tmp_body quota_body rt refreshed at id_token email install db
   local -a dbs=()
@@ -112,7 +117,7 @@ fetch_antigravity_native() {
         fi
         antigravity_fetch_account \
           "$accounts_file" "$account_errors_file" "$tmp_body" "$install" "$email" \
-          "IDE session OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" || true
+          "IDE session OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
       done
     fi
 
@@ -163,7 +168,7 @@ fetch_antigravity_native() {
               else
                 antigravity_fetch_account \
                   "$accounts_file" "$account_errors_file" "$tmp_body" "$source_label" "$email" \
-                  "CLI OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" || true
+                  "CLI OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
               fi
               ;;
             esac
