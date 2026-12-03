@@ -10,6 +10,7 @@ import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
+import "accounts/AntigravityAccounts.js" as AntigravityAccounts
 import "detect"
 import "detect/ProviderDetect.js" as ProviderDetect
 
@@ -27,6 +28,13 @@ PluginSettings {
     }
     property string claudeProfileError: ""
     onClaudeProfilesChanged: runHealth()
+    // Antigravity accounts tracked as their own providers (antigravity-<id>).
+    readonly property var antigravityAccounts: {
+        root.settingsEpoch;
+        return AntigravityAccounts.parse(loadValue("antigravityAccounts", "{}"));
+    }
+    property string antigravityAccountError: ""
+    onAntigravityAccountsChanged: runHealth()
     property var selectedIds: normalizeProviderSelection(loadValue("providerSelection", "codex,claude,copilot"))
     // pluginService (and with it the saved selection) arrives after this
     // component is constructed, so the runHealth() in Component.onCompleted
@@ -215,6 +223,7 @@ PluginSettings {
     readonly property var settingDefaults: ({
         providerSelection: "codex,claude,copilot",
         claudeProfiles: "{}",
+        antigravityAccounts: "{}",
         pinnedProviders: "",
         pillProviders: "codex,claude,copilot",
         pillMode: "auto",
@@ -296,6 +305,9 @@ PluginSettings {
     readonly property var allProviders: baseProviders.concat(Object.keys(claudeProfiles).map(function(id) {
         const profile = root.claudeProfiles[id];
         return {id: id, name: profile.name, icon: "psychology", mode: "telemetry", requirement: profile.configDir, envVar: "", note: ""};
+    })).concat(Object.keys(antigravityAccounts).map(function(id) {
+        const account = root.antigravityAccounts[id];
+        return {id: id, name: account.name, icon: "rocket_launch", mode: "telemetry", requirement: account.email, envVar: "", note: ""};
     }))
     readonly property var baseProviders: [
         { id:"codex", name:"Codex", icon:"terminal", mode:"telemetry", requirement:"codex CLI", envVar:"", note:"Official app-server rate limits" },
@@ -412,6 +424,78 @@ PluginSettings {
         return true;
     }
 
+    // Tracks one Antigravity account as its own provider. An empty ID is
+    // derived from the email (antigravity-<local part>).
+    function addAntigravityAccount(id, name, email) {
+        const normalizedEmail = AntigravityAccounts.normalizeEmail(email);
+        id = String(id || "").trim().toLowerCase();
+        if (id.length === 0 && normalizedEmail.length > 0)
+            id = AntigravityAccounts.suggestId(normalizedEmail, antigravityAccounts);
+        name = String(name || "").trim();
+        if (name.length === 0) name = normalizedEmail;
+        const candidate = {};
+        candidate[id] = {name: name, email: normalizedEmail};
+        const accounts = Object.assign({}, antigravityAccounts);
+        const duplicate = Object.keys(accounts).some(function(key) { return accounts[key].email === normalizedEmail; });
+        if (Object.keys(accounts).length >= 16 || accounts[id] || duplicate || !AntigravityAccounts.parse(candidate)[id]) {
+            antigravityAccountError = t("settings.antigravity_accounts_invalid", "Use a unique antigravity- ID (or leave it empty), a name of up to 80 characters and an email that is not tracked yet. Maximum: 16 accounts.");
+            return false;
+        }
+        accounts[id] = candidate[id];
+        saveValue("antigravityAccounts", JSON.stringify(accounts));
+        settingsEpoch++;
+        if (!isSelected(id)) toggleProvider(id);
+        antigravityAccountError = "";
+        return true;
+    }
+
+    function removeAntigravityAccount(id) {
+        const accounts = Object.assign({}, antigravityAccounts);
+        delete accounts[id];
+        saveValue("antigravityAccounts", JSON.stringify(accounts));
+        dropProvider(id);
+    }
+
+    // Removes a provider that no longer exists from every saved list.
+    function dropProvider(id) {
+        selectedIds = selectedIds.filter(function(value) { return value !== id; });
+        if (selectedIds.length === 0) selectedIds = ["codex"];
+        pinnedIds = pinnedIds.filter(function(value) { return value !== id; });
+        pillIds = pillIds.filter(function(value) { return value !== id; });
+        if (pillIds.length === 0) pillIds = [selectedIds[0]];
+        saveValue("providerSelection", selectedIds.join(","));
+        saveValue("pinnedProviders", pinnedIds.join(","));
+        saveValue("pillProviders", pillIds.join(","));
+        for (const key of ["barWindowOverrides", "notifyThresholds"]) {
+            const pairs = String(loadValue(key, "")).split(",").filter(function(pair) { return pair.split(":")[0].trim() !== id; });
+            saveValue(key, pairs.join(","));
+        }
+        settingsEpoch++;
+    }
+
+    // "Find signed-in accounts": one run of the aggregate Antigravity adapter,
+    // listing every account it can read so one click tracks it.
+    property var antigravityDiscovered: []
+    property string antigravityDiscoverState: "idle"  // idle | running | done | failed
+    property string antigravityDiscoverBuffer: ""
+    property string usageScript: ""
+
+    function discoverAntigravityAccounts() {
+        if (!usageScript || antigravityDiscoverProcess.running) return;
+        antigravityDiscoverBuffer = "";
+        antigravityDiscoverState = "running";
+        antigravityDiscoverProcess.command = ["bash", usageScript, "antigravity"];
+        antigravityDiscoverProcess.running = true;
+    }
+
+    function finishAntigravityDiscovery(code) {
+        let items = null;
+        try { items = code === 0 ? JSON.parse(antigravityDiscoverBuffer) : null; } catch (error) { items = null; }
+        const item = items && items.length > 0 ? items[0] : null;
+        antigravityDiscovered = AntigravityAccounts.discovered(item, antigravityAccounts);
+        antigravityDiscoverState = item ? "done" : "failed";
+    }
+
     function removeClaudeProfile(id) {
         const profiles = Object.assign({}, claudeProfiles);
         delete profiles[id];
@@ -479,7 +563,10 @@ PluginSettings {
         }
         healthRefreshPending = false;
         healthBuffer = "";
-        healthProcess.environment = {"AIOC_CLAUDE_PROFILES": JSON.stringify(claudeProfiles)};
+        healthProcess.environment = {
+            "AIOC_CLAUDE_PROFILES": JSON.stringify(claudeProfiles),
+            "AIOC_ANTIGRAVITY_ACCOUNTS": JSON.stringify(antigravityAccounts)
+        };
         healthProcess.command = ["bash", healthScript, selectedIds.join(",")];
         healthProcess.running = true;
     }
@@ -501,6 +588,8 @@ PluginSettings {
         }
         const url = Qt.resolvedUrl("providers/get-provider-health").toString();
         healthScript = url.startsWith("file://") ? url.substring(7) : url;
+        const usageUrl = Qt.resolvedUrl("providers/get-provider-usage").toString();
+        usageScript = usageUrl.startsWith("file://") ? usageUrl.substring(7) : usageUrl;
         const exportUrl = Qt.resolvedUrl("providers/export-usage-history").toString();
         exportScript = exportUrl.startsWith("file://") ? exportUrl.substring(7) : exportUrl;
         runHealth();
@@ -619,11 +708,17 @@ PluginSettings {
         }
     }
 
+    Process {
+        id: antigravityDiscoverProcess
+        stdout: SplitParser { splitMarker: ""; onRead: data => root.antigravityDiscoverBuffer += data }
+        onExited: code => root.finishAntigravityDiscovery(code)
+    }
+
     // ---- Page layout ---------------------------------------------------
     // The page is a stack of foldable groups. Which ones are open lives in
     // memory only: the page reopens with the bar group open, next to the
     // live preview, instead of persisting UI state as a plugin setting.
-    readonly property var groupIds: ["general", "bar", "dashboard", "notifications", "providers", "profiles", "data", "diagnostics"]
+    readonly property var groupIds: ["general", "bar", "dashboard", "notifications", "providers", "profiles", "antigravityAccounts", "data", "diagnostics"]
     property var expandedGroups: ({ bar: true })
     readonly property bool allGroupsExpanded: groupIds.every(function(id) { return expandedGroups[id] === true; })
 
@@ -698,6 +793,9 @@ PluginSettings {
         } else if (id === "profiles") {
             const count = Object.keys(claudeProfiles).length;
             return count === 0 ? t("settings.summary.no_profiles", "No extra profiles") : t("settings.summary.profiles", "Profiles: {count}", { count: count });
+        } else if (id === "antigravityAccounts") {
+            const count = Object.keys(antigravityAccounts).length;
+            return count === 0 ? t("settings.summary.no_antigravity_accounts", "Only the combined card") : t("settings.summary.antigravity_accounts", "Accounts: {count}", { count: count });
         } else if (id === "data") {
             parts.push(optionLabel(historyValues, historyLabels, live("historyRetention", "2000")));
         } else if (id === "diagnostics") {
@@ -1798,6 +1896,221 @@ PluginSettings {
                 color: Theme.surfaceVariantText
                 font.pixelSize: Theme.fontSizeSmall - 1
                 wrapMode: Text.WrapAnywhere
+            }
+        }
+    }
+
+    SettingsGroup {
+        groupId: "antigravityAccounts"
+        groupTitle: t("settings.antigravity_accounts", "Antigravity accounts")
+        groupIcon: "switch_account"
+
+        StyledText {
+            width: parent.width
+            text: t("settings.antigravity_accounts_desc", "Track each Google account signed in to Antigravity as its own card, bar pill and alert. Each account reads only the session signed in to its email; the combined Antigravity card keeps showing every account.")
+            wrapMode: Text.WordWrap
+            color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall
+        }
+
+        Repeater {
+            model: Object.keys(root.antigravityAccounts)
+
+            StyledRect {
+                id: agAccountCard
+                required property string modelData
+                width: parent.width
+                radius: Theme.cornerRadius
+                color: Theme.withAlpha(Theme.surfaceContainerHigh, 0.72)
+                border.width: 1
+                border.color: Theme.withAlpha(Theme.primary, 0.14)
+                implicitHeight: agAccountRow.implicitHeight + Theme.spacingS * 2
+
+                RowLayout {
+                    id: agAccountRow
+                    anchors.fill: parent
+                    anchors.margins: Theme.spacingS
+                    spacing: Theme.spacingS
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        width: 32
+                        height: 32
+                        radius: 16
+                        color: Theme.withAlpha(Theme.primary, 0.12)
+
+                        ProviderLogo {
+                            anchors.centerIn: parent
+                            providerId: "antigravity"
+                            logoSize: 17
+                            tintColor: root.providerLogoColor
+                        }
+                    }
+
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 1
+
+                        StyledText {
+                            width: parent.width
+                            text: root.antigravityAccounts[agAccountCard.modelData].name + "  ·  " + agAccountCard.modelData
+                            color: Theme.surfaceText
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+
+                        StyledText {
+                            width: parent.width
+                            text: root.antigravityAccounts[agAccountCard.modelData].email
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                            elide: Text.ElideMiddle
+                        }
+                    }
+
+                    DActionButton {
+                        objectName: "antigravity-account-remove-" + agAccountCard.modelData
+                        Layout.alignment: Qt.AlignVCenter
+                        buttonSize: 30
+                        iconName: "delete"
+                        iconColor: Theme.error
+                        backgroundColor: "transparent"
+                        tooltipText: t("settings.claude_profile_remove", "Remove")
+                        onClicked: root.removeAntigravityAccount(agAccountCard.modelData)
+                    }
+                }
+            }
+        }
+
+        SubPanel {
+            objectName: "antigravity-discover-panel"
+            panelTitle: t("settings.antigravity_discover", "Signed-in accounts")
+            panelDescription: t("settings.antigravity_discover_desc", "Lists the accounts the Antigravity card can read on this machine: the Antigravity app and IDE, the agy CLI and the desktop keyring. To add another account, sign in to it in an Antigravity installation or with the agy CLI first.")
+
+            DButton {
+                objectName: "antigravity-discover"
+                text: root.antigravityDiscoverState === "running"
+                    ? t("settings.antigravity_discover_running", "Looking for accounts…")
+                    : t("settings.antigravity_discover_button", "Find signed-in accounts")
+                iconName: "person_search"
+                enabled: root.antigravityDiscoverState !== "running"
+                onClicked: root.discoverAntigravityAccounts()
+            }
+
+            StyledText {
+                width: parent.width
+                visible: (root.antigravityDiscoverState === "done" && root.antigravityDiscovered.length === 0)
+                    || root.antigravityDiscoverState === "failed"
+                text: root.antigravityDiscoverState === "failed"
+                    ? t("settings.antigravity_discover_failed", "The Antigravity helper did not answer. Check the Antigravity card for the error.")
+                    : t("settings.antigravity_discover_none", "No signed-in Antigravity account was found.")
+                wrapMode: Text.WordWrap
+                color: Theme.surfaceVariantText
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
+            Repeater {
+                model: root.antigravityDiscovered
+
+                RowLayout {
+                    id: agFoundRow
+                    required property var modelData
+                    width: parent.width
+                    spacing: Theme.spacingS
+
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 1
+
+                        StyledText {
+                            width: parent.width
+                            text: agFoundRow.modelData.email
+                            color: Theme.surfaceText
+                            font.pixelSize: Theme.fontSizeSmall
+                            elide: Text.ElideMiddle
+                        }
+
+                        StyledText {
+                            width: parent.width
+                            visible: text.length > 0
+                            text: agFoundRow.modelData.install
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    DButton {
+                        objectName: "antigravity-track-" + agFoundRow.modelData.email
+                        Layout.alignment: Qt.AlignVCenter
+                        text: agFoundRow.modelData.tracked
+                            ? t("settings.antigravity_tracked", "Tracked")
+                            : t("settings.antigravity_track", "Track")
+                        iconName: agFoundRow.modelData.tracked ? "check" : "add"
+                        enabled: !agFoundRow.modelData.tracked
+                        onClicked: {
+                            if (root.addAntigravityAccount("", "", agFoundRow.modelData.email))
+                                root.antigravityDiscovered = AntigravityAccounts.discovered(
+                                    {accounts: root.antigravityDiscovered}, root.antigravityAccounts);
+                        }
+                    }
+                }
+            }
+        }
+
+        SubPanel {
+            panelTitle: t("settings.antigravity_account_new", "Add an account by email")
+
+            GridLayout {
+                width: parent.width
+                columns: width > 560 ? 2 : 1
+                columnSpacing: Theme.spacingS
+                rowSpacing: Theme.spacingS
+
+                DTextField {
+                    id: antigravityAccountEmail
+                    objectName: "antigravity-account-email"
+                    Layout.fillWidth: true
+                    Layout.columnSpan: parent.columns
+                    placeholderText: t("settings.antigravity_account_email", "Google account email")
+                }
+
+                DTextField {
+                    id: antigravityAccountName
+                    objectName: "antigravity-account-name"
+                    Layout.fillWidth: true
+                    placeholderText: t("settings.antigravity_account_name", "Display name, e.g. Antigravity Work")
+                }
+
+                DTextField {
+                    id: antigravityAccountId
+                    objectName: "antigravity-account-id"
+                    Layout.fillWidth: true
+                    placeholderText: t("settings.antigravity_account_id", "Provider ID (optional), e.g. antigravity-work")
+                }
+            }
+
+            DButton {
+                objectName: "antigravity-account-add"
+                text: t("settings.antigravity_account_add", "Track account")
+                iconName: "person_add"
+                onClicked: {
+                    if (root.addAntigravityAccount(antigravityAccountId.text, antigravityAccountName.text, antigravityAccountEmail.text)) {
+                        antigravityAccountId.text = "";
+                        antigravityAccountName.text = "";
+                        antigravityAccountEmail.text = "";
+                    }
+                }
+            }
+
+            StyledText {
+                width: parent.width
+                visible: root.antigravityAccountError.length > 0
+                text: root.antigravityAccountError
+                wrapMode: Text.WordWrap
+                color: Theme.error
+                font.pixelSize: Theme.fontSizeSmall
             }
         }
     }

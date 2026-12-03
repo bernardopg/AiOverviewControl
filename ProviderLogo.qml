@@ -36,6 +36,8 @@ Item {
         };
         const normalized = String(providerId || "").trim().toLowerCase();
         if (/^claude-[a-z0-9][a-z0-9_-]{0,55}$/.test(normalized)) return "claude";
+        // Tracked Antigravity accounts (accounts/AntigravityAccounts.js).
+        if (/^antigravity-[a-z0-9][a-z0-9_-]{0,50}$/.test(normalized)) return "antigravity";
         return aliases[normalized] || normalized;
     }
     readonly property string defaultIcon: {

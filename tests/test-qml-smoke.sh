@@ -6,7 +6,7 @@ command -v qs >/dev/null || { echo 'QML smoke requires Quickshell (qs)' >&2; exi
 TMP="$(mktemp -d)"
 pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
-cp "$ROOT/LocalAnalyticsReader.qml" "$ROOT/lib/BarWindows.js" "$ROOT/ClaudeProfiles.js" "$ROOT/detect/ProviderDetect.js" "$TMP/"
+cp "$ROOT/LocalAnalyticsReader.qml" "$ROOT/lib/BarWindows.js" "$ROOT/ClaudeProfiles.js" "$ROOT/detect/ProviderDetect.js" "$ROOT/accounts/AntigravityAccounts.js" "$TMP/"
 python3 - "$ROOT/AiOverviewControlWidget.qml" "$TMP/ProviderOrder.js" <<'PY'
 import re, sys
 from pathlib import Path
@@ -33,6 +33,7 @@ import "ProviderOrder.js" as ProviderOrder
 import "BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
 import "ProviderDetect.js" as ProviderDetect
+import "AntigravityAccounts.js" as AntigravityAccounts
 ShellRoot {
     id: root
     FloatingWindow { visible: true; implicitWidth: 1; implicitHeight: 1 }
@@ -272,8 +273,50 @@ ShellRoot {
         if (bad >= 0) console.error("SMOKE FAIL: provider detection check " + bad);
         return bad < 0;
     }
+    // Tracked Antigravity accounts: validation, IDs and the settings quick add.
+    function antigravityAccountsOk() {
+        const parsed = AntigravityAccounts.parse(JSON.stringify({
+            "antigravity-work": {name: " Work ", email: " Me@Example.COM "},
+            "antigravity-dup": {name: "Dup", email: "me@example.com"},
+            "antigravity-bad": {name: "Bad", email: "not-an-email"},
+            "antigravity-noname": {name: "", email: "x@example.com"},
+            "antigravity-ctl": {name: "a\u0007b", email: "y@example.com"},
+            "Antigravity-Upper": {name: "Upper", email: "u@example.com"},
+            "claude-work": {name: "Claude", email: "c@example.com"},
+            "antigravity-": {name: "Empty", email: "e@example.com"}
+        }));
+        const many = {};
+        for (let i = 0; i < 20; i++) many["antigravity-a" + i] = {name: "A" + i, email: "a" + i + "@example.com"};
+        const item = {
+            accounts: [{email: "Me@example.com", install: "Antigravity IDE"}, {email: "two@example.com", install: "CLI file"}, null],
+            accountErrors: [{email: "three@example.com", install: "Antigravity"}, {email: "Account unavailable", install: "X"}, {email: "two@example.com"}]
+        };
+        const found = AntigravityAccounts.discovered(item, parsed);
+        const checks = [
+            JSON.stringify(parsed) === JSON.stringify({"antigravity-work": {name: "Work", email: "me@example.com"}}),
+            Object.keys(AntigravityAccounts.parse(many)).length === 16,
+            JSON.stringify(AntigravityAccounts.parse("{broken")) === "{}" && JSON.stringify(AntigravityAccounts.parse("[1]")) === "{}"
+                && JSON.stringify(AntigravityAccounts.parse(null)) === "{}",
+            AntigravityAccounts.isAntigravity("antigravity") && AntigravityAccounts.isAntigravity("antigravity-work")
+                && !AntigravityAccounts.isAntigravity("agy") && !AntigravityAccounts.isAntigravity("antigravityx"),
+            AntigravityAccounts.isAccountId("antigravity-work") && !AntigravityAccounts.isAccountId("antigravity")
+                && !AntigravityAccounts.isAccountId(undefined),
+            AntigravityAccounts.normalizeEmail(" A@B.Co ") === "a@b.co" && AntigravityAccounts.normalizeEmail("a b@c.d") === ""
+                && AntigravityAccounts.normalizeEmail(undefined) === "" && AntigravityAccounts.normalizeEmail("a@b\nc.d") === "",
+            AntigravityAccounts.suggestId("Me.Work+x@example.com", {}) === "antigravity-me-work-x",
+            AntigravityAccounts.suggestId("me@example.com", parsed) === "antigravity-me",
+            AntigravityAccounts.suggestId("work@example.com", parsed) === "antigravity-work-2",
+            AntigravityAccounts.suggestId("...@example.com", null) === "antigravity-account",
+            found.map(row => row.email).join(",") === "me@example.com,two@example.com,three@example.com",
+            found[0].tracked && !found[1].tracked && found[0].install === "Antigravity IDE" && found[2].install === "Antigravity",
+            AntigravityAccounts.discovered(null, parsed).length === 0 && AntigravityAccounts.discovered({accounts: "x"}, null).length === 0
+        ];
+        const bad = checks.indexOf(false);
+        if (bad >= 0) console.error("SMOKE FAIL: Antigravity accounts check " + bad);
+        return bad < 0;
+    }
     Component.onCompleted: {
-        if (!claudeDetailsOk() || !barWindowsOk() || !paceOk() || !detectOk()) return;
+        if (!claudeDetailsOk() || !barWindowsOk() || !paceOk() || !detectOk() || !antigravityAccountsOk()) return;
         const pins = ["codex", "claude", "kimi-code"];
         if (ProviderOrder.reorderedPins(pins, "kimi-code", "codex").join(",") !== "kimi-code,codex,claude"
             || ProviderOrder.reorderedPins(pins, "codex", "kimi-code").join(",") !== "claude,codex,kimi-code"
@@ -297,4 +340,4 @@ for _ in {1..100}; do
 done
 grep -q 'QML_SMOKE_OK' "$TMP/log" || { printf '%s\n' "$(<"$TMP/log")" >&2; exit 1; }
 if grep -Ei 'SMOKE FAIL|ReferenceError|TypeError|binding loop|Failed to load configuration' "$TMP/log"; then exit 1; fi
-echo 'OK: Claude details view model, quota window pace, provider detection, QML JSON parsing, failure retention, timeout, retry, empty arguments and refresh deduplication'
+echo 'OK: Claude details view model, quota window pace, provider detection, Antigravity accounts, QML JSON parsing, failure retention, timeout, retry, empty arguments and refresh deduplication'

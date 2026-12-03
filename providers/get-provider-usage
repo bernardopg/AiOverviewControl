@@ -108,6 +108,8 @@ source "$SCRIPT_DIR/native/codex.bash"
 source "$SCRIPT_DIR/native/claude.bash"
 # shellcheck source=providers/claude-profile-common
 source "$SCRIPT_DIR/claude-profile-common"
+# shellcheck source=providers/antigravity-account-common
+source "$SCRIPT_DIR/antigravity-account-common"
 # shellcheck source=providers/native/pi.bash
 source "$SCRIPT_DIR/native/pi.bash"
 # shellcheck source=providers/native/hermes.bash
@@ -458,11 +460,13 @@ antigravity_models_account_json() {
 # Cloud Code Assist project first, then pass its string ID to the preferred quota
 # method (with fetchAvailableModels as compatibility fallback). An empty project
 # can select a generic entitlement view instead of the IDE subscription.
-# Print a compact JSON request body on success. On failure, print
-# "code<TAB>message" to stderr and return non-zero.
+# Print a compact JSON request body on success, and on a second line the
+# account's plan name as loadCodeAssist reports it (paidTier, else currentTier;
+# empty when neither names one). On failure, print "code<TAB>message" to
+# stderr and return non-zero.
 antigravity_quota_request_body() {
   local access_token="$1" endpoint="$2" user_agent="$3" platform="$4"
-  local tmp_body project http_status message
+  local tmp_body project plan http_status message
   tmp_body="$(mktemp)"
   : > "$tmp_body"
 
@@ -491,14 +495,25 @@ antigravity_quota_request_body() {
     return 1
   fi
   project="$(jq -r '.cloudaicompanionProject // empty | if type == "string" then . elif type == "object" then (.id // empty) else empty end' "$tmp_body" 2>/dev/null || true)"
+  local plan_filter='first([.paidTier, .currentTier][] | objects | .name | strings | gsub("[[:cntrl:]]"; "") | select(length > 0)) // empty'
+  plan="$(jq -r "$plan_filter" "$tmp_body" 2>/dev/null || true)"
   rm -f "$tmp_body"
 
   if [ -n "${project:-}" ] && [ "$project" != "null" ]; then
     jq -cn --arg project "$project" '{project:$project}'
+    printf '%s\n' "$plan"
   else
     printf '1\tAntigravity loadCodeAssist response schema changed: cloudaicompanionProject is missing; quota fetch was skipped to avoid a false 0%% result.\n' >&2
     return 1
   fi
+}
+
+# True when no account filter is set, or the email is the filtered one
+# (compared without regard to case).
+antigravity_email_wanted() {
+  local want="$1" email="$2"
+  [ -z "$want" ] && return 0
+  [ "$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')" = "$want" ]
 }
 
 antigravity_append_account_error() {
@@ -521,18 +536,24 @@ antigravity_http_error_message() {
   esac
 }
 
+# Adds the account's plan (ANTIGRAVITY_ACCOUNT_PLAN, set per account by the
+# caller from loadCodeAssist) to one parsed account object on stdin.
+antigravity_with_plan() {
+  jq -c --arg plan "${ANTIGRAVITY_ACCOUNT_PLAN:-}" 'if $plan != "" then .plan = $plan else . end'
+}
+
 antigravity_append_group_account() {
   local accounts_file="$1" body_file="$2" install="$3" email="$4" login="$5" parsed
   parsed="$(antigravity_account_json "$install" "$email" "$login" < "$body_file")" || return 1
   printf '%s' "$parsed" | jq -e '(.windows | type) == "array" and (.windows | length) > 0' >/dev/null 2>&1 || return 1
-  printf '%s\n' "$parsed" >> "$accounts_file"
+  printf '%s\n' "$parsed" | antigravity_with_plan >> "$accounts_file"
 }
 
 antigravity_append_models_account() {
   local accounts_file="$1" body_file="$2" install="$3" email="$4" login="$5" parsed
   parsed="$(antigravity_models_account_json "$install" "$email" "$login" < "$body_file")" || return 1
   printf '%s' "$parsed" | jq -e '(.windows | type) == "array" and (.windows | length) > 0' >/dev/null 2>&1 || return 1
-  printf '%s\n' "$parsed" >> "$accounts_file"
+  printf '%s\n' "$parsed" | antigravity_with_plan >> "$accounts_file"
 }
 
 # The running Antigravity app's language server answers the same
@@ -1239,6 +1260,15 @@ fetch_provider() {
       ;;
     antigravity|agy)
       fetch_antigravity_native
+      ;;
+    antigravity-*)
+      local account_email
+      if ! account_email="$(antigravity_account_email "$provider")"; then
+        json_error "$provider" antigravity-internal 2 configuration "Antigravity account needs a valid email address."
+        return 0
+      fi
+      ANTIGRAVITY_ACCOUNT_EMAIL_FILTER="$account_email" fetch_antigravity_native | jq --arg id "$provider" '
+        .provider = $id | if .usage then .usage.identity.providerID = $id else . end'
       ;;
     9router)
       fetch_9router_native 9router 9router

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Shared lookup of tracked Antigravity accounts for usage and readiness. The
+# map comes from the widget as AIOC_ANTIGRAVITY_ACCOUNTS
+# ({"antigravity-<id>": {"name": ..., "email": ...}}); it is parsed with jq and
+# never evaluated as shell input.
+antigravity_account_email() {
+  local id="$1"
+  [[ "$id" =~ ^antigravity-[a-z0-9][a-z0-9_-]{0,50}$ ]] || return 1
+  printf '%s' "${AIOC_ANTIGRAVITY_ACCOUNTS:-\{\}}" | jq -er --arg id "$id" '
+    select(type == "object") | .[$id]
+    | select(type == "object") | .email
+    | select(type == "string") | ascii_downcase | gsub("^\\s+|\\s+$"; "")
+    | select(length > 0 and length <= 254 and test("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
+  ' 2>/dev/null
+}

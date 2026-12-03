@@ -18,16 +18,18 @@ directory `ls ~/.config/dms/plugins` actually shows.
 ## Install from a checkout
 
 Run this from the checkout root. Copy **all** root `.qml` and `.js` files and
-the `lib/` and `scripts/` directories, not a hand-picked subset: `qmldir`
-resolves the root QML components by name, the widget and settings import
-`lib/BarWindows.js` and `ClaudeProfiles.js`, and `providers/get-local-analytics`
+the `lib/`, `detect/`, `accounts/` and `scripts/` directories, not a
+hand-picked subset: `qmldir` resolves the root QML components by name, the
+widget and settings import `lib/BarWindows.js`, `ClaudeProfiles.js`,
+`detect/ProviderDetect.js` and `accounts/AntigravityAccounts.js`, and
+`providers/get-local-analytics`
 reads `scripts/local-analytics.jq`. Without `lib/` the plugin does not load;
 without `scripts/` it loads but local analytics fail at runtime.
 
 ```bash
 PLUGIN="$HOME/.config/dms/plugins/AiOverviewControl"
 mkdir -p "$PLUGIN"
-cp -a ./*.qml ./*.js plugin.json qmldir lib detect providers scripts assets \
+cp -a ./*.qml ./*.js plugin.json qmldir lib detect accounts providers scripts assets \
   README.md CHANGELOG.md LICENSE docs i18n translations screenshot.png \
   "$PLUGIN"/
 chmod +x "$PLUGIN"/providers/get-*
