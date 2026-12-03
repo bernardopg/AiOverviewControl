@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Project
+
+- Bump `ossf/scorecard-action` to v2.6.0 and `github/codeql-action/upload-sarif` to v4.39.4 for the Scorecard workflow, once past the seven-day quarantine.
+
 ## 2.6.1 - 2026-11-24
 
 A bug-fix release for Dux Shell 2.0 and 2.1. Antigravity 2.34 and later stopped passing the CSRF token on the language server's command line, so the adapter could no longer reach the running app and silently fell back to the cloud endpoint for every account. The adapter now reads the token from the hub daemon descriptor the app writes, and the app's own quota summary is shown again. Only the Antigravity adapter changed: update through **Settings → Plugins → Check for updates**, no restart needed. Settings, profiles, pins and history carry over unchanged.
