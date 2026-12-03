@@ -26,6 +26,10 @@ fi
 case "${CLAUDE_HTTP:-200}" in
   200) printf '%s' '{"five_hour":{},"limits":[{"kind":"session","percent":37,"resets_at":"2030-01-02T03:04:05Z"},{"kind":"weekly_all","percent":44},{"kind":"weekly_scoped","percent":70,"is_active":false,"scope":{"model":{"display_name":"old"}}},{"kind":"weekly_scoped","percent":52,"is_active":true,"scope":{"model":{"display_name":"new"}}}],"extra_usage":{"is_enabled":true,"utilization":20,"used_credits":4.5,"monthly_limit":10,"currency":"USD"}}' > "$out"; printf 200 ;;
   limits-only) printf '%s' '{"limits":[{"kind":"session","percent":61},{"kind":"weekly_all","percent":15}]}' > "$out"; printf 200 ;;
+  # Usage-billed (Enterprise) seats: no session or weekly window (issue #148).
+  usage-billed) printf '%s' '{"five_hour":null,"seven_day":null,"limits":[],"extra_usage":{"is_enabled":true,"monthly_limit":50000,"used_credits":293.0,"utilization":0.586,"currency":"USD","decimal_places":2},"spend":{"used":{"amount_minor":293,"currency":"USD","exponent":2},"limit":null,"enabled":true}}' > "$out"; printf 200 ;;
+  usage-billed-weekly) printf '%s' '{"five_hour":null,"seven_day":null,"limits":[{"group":"weekly","is_active":true,"resets_at":"2030-01-02T03:04:05Z"}],"extra_usage":{"is_enabled":true,"monthly_limit":null,"used_credits":2500,"utilization":null,"currency":"EUR"},"spend":{"used":{"amount_minor":2500,"currency":"EUR","exponent":2},"limit":{"amount_minor":10000,"currency":"EUR","exponent":2},"enabled":true}}' > "$out"; printf 200 ;;
+  usage-billed-uncapped) printf '%s' '{"five_hour":null,"seven_day":null,"limits":[],"extra_usage":{"is_enabled":true,"monthly_limit":null,"used_credits":0,"utilization":null},"spend":{"used":{"amount_minor":0,"currency":"USD","exponent":2},"limit":null,"enabled":true}}' > "$out"; printf 200 ;;
   *) printf '{"message":"offline fixture"}' > "$out"; printf '%s' "$CLAUDE_HTTP" ;;
 esac
 SH
@@ -178,6 +182,35 @@ out="$(CLAUDE_HTTP=503 run)"
 grep -q '^SEVEN_DAY_UTIL=15$' <<<"$out" || fail "limits-only snapshot not served from cache"
 rm -f "$usage_cache"
 
+# Issue #148: a usage-billed (Enterprise) seat answers 200 with no session or
+# weekly window, only extra_usage and spend. The snapshot is accepted and
+# cached, and the card shows spend against the cap instead of an error or
+# two idle 0% windows.
+out="$(CLAUDE_HTTP=usage-billed run)"
+grep -q '^USAGE_ERROR_KIND=$' <<<"$out" || fail "usage-billed response reported an error: $(grep ERROR <<<"$out")"
+grep -q '^PLAN_WINDOWS=false$' <<<"$out" && grep -q '^SPEND_UTIL=0.586$' <<<"$out" \
+  && grep -q '^SPEND_RESET=$' <<<"$out" && grep -q '^SPEND_PERIOD=monthly$' <<<"$out" || fail "usage-billed spend window: $out"
+rm -f "$backoff"
+out="$(CLAUDE_HTTP=503 bash "$ROOT/providers/get-provider-usage" claude-work)"
+jq -e '.[0].error == null and .[0].usage.loginMethod == "pro"
+  and .[0].usage.primary == {usedPercent: 0.586, windowMinutes: 43200, resetsAt: null, resetDescription: "Monthly spend"}
+  and .[0].usage.secondary == null
+  and .[0].billing.extraUsage.used == 2.93 and .[0].billing.extraUsage.limit == 500' <<<"$out" >/dev/null \
+  || fail "usage-billed snapshot not served or mapped: $out"
+rm -f "$usage_cache" "$backoff"
+# The active limits[] entry names the cap's period and reset; spend states
+# the cap when extra_usage does not.
+out="$(CLAUDE_HTTP=usage-billed-weekly bash "$ROOT/providers/get-provider-usage" claude-work)"
+jq -e '.[0].usage.primary == {usedPercent: 25, windowMinutes: 10080, resetsAt: "2030-01-02T03:04:05Z", resetDescription: "Weekly spend"}
+  and .[0].usage.secondary == null and .[0].billing.extraUsage.limit == 100' <<<"$out" >/dev/null \
+  || fail "usage-billed weekly cap: $out"
+rm -f "$usage_cache"
+# Without a cap there is nothing to measure: the seat keeps the plan windows.
+out="$(CLAUDE_HTTP=usage-billed-uncapped bash "$ROOT/providers/get-provider-usage" claude-work)"
+jq -e '.[0].error == null and .[0].usage.primary.resetDescription == "5 hour" and .[0].usage.secondary.usedPercent == 0
+  and .[0].billing.extraUsage.limit == null' <<<"$out" >/dev/null || fail "uncapped usage-billed seat: $out"
+rm -f "$usage_cache"
+
 # Missing token and missing credentials keep local analytics available.
 jq -n '{claudeAiOauth:{subscriptionType:"free"}}' > "$CLAUDE_CONFIG_DIR/.credentials.json"
 out="$(run)"
@@ -209,6 +242,10 @@ printf '%s\n' 'SUBSCRIPTION_TYPE=pro' 'FIVE_HOUR_UTIL=140' 'SCOPED_LIMIT_MODEL=F
 SH
 out="$(fetch_claude_native)"
 jq -e '.provider == "claude" and .usage.primary.usedPercent == 100 and .usage.tertiary.usedPercent == 0 and .analytics.weekTokens == 23 and (.analytics.dailyTokens | length) == 3' <<<"$out" >/dev/null || fail "native successful mapping/clamping"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" PLAN_WINDOWS=false SPEND_UTIL=130 SPEND_PERIOD=daily SPEND_RESET=2030-01-02T03:04:05Z\n' > "$CLAUDE_SCRIPT"
+out="$(fetch_claude_native)"
+jq -e '.usage.primary == {usedPercent: 100, windowMinutes: 1440, resetsAt: "2030-01-02T03:04:05Z", resetDescription: "Daily spend"}
+  and .usage.secondary == null' <<<"$out" >/dev/null || fail "native daily spend window: $out"
 printf '#!/usr/bin/env bash\necho helper-broke >&2\nexit 7\n' > "$CLAUDE_SCRIPT"
 out="$(fetch_claude_native)"
 jq -e '.error.code == 7 and .error.message == "helper-broke"' <<<"$out" >/dev/null || fail "native helper failure mapping"

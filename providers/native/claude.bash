@@ -89,6 +89,7 @@ fetch_claude_native() {
     # While the endpoint backs off (HTTP 429/5xx), the next request time and
     # why, so the card can say when the snapshot will be refreshed.
     | (($d.USAGE_RETRY_AT // "") | tonumber? // null) as $retry
+    | (($d.PLAN_WINDOWS // "") == "false" and ($d.SPEND_UTIL // "") != "") as $spendOnly
     | {
       provider:"claude",
       # The session and weekly numbers came from the Claude Code status line
@@ -102,8 +103,13 @@ fetch_claude_native() {
         },
         accountEmail:"Claude Code",
         loginMethod:($d.SUBSCRIPTION_TYPE // "unknown"),
-        primary:window($d.FIVE_HOUR_UTIL; $d.FIVE_HOUR_RESET; 300; "5 hour"),
-        secondary:window($d.SEVEN_DAY_UTIL; $d.SEVEN_DAY_RESET; 10080; "7 day"),
+        # A usage-billed seat (Enterprise) has neither a session nor a weekly
+        # window: its spend cap is the window that can run out (issue #148).
+        primary:(if $spendOnly then
+            ({daily: [1440, "Daily spend"], weekly: [10080, "Weekly spend"]}[$d.SPEND_PERIOD // ""] // [43200, "Monthly spend"]) as $p
+            | window($d.SPEND_UTIL; $d.SPEND_RESET; $p[0]; $p[1])
+          else window($d.FIVE_HOUR_UTIL; $d.FIVE_HOUR_RESET; 300; "5 hour") end),
+        secondary:(if $spendOnly then null else window($d.SEVEN_DAY_UTIL; $d.SEVEN_DAY_RESET; 10080; "7 day") end),
         tertiary:(
           if (($d.SCOPED_LIMIT_MODEL // "") != "") then
             window($d.SCOPED_LIMIT_UTIL; $d.SCOPED_LIMIT_RESET; 10080; ("7 day · " + $d.SCOPED_LIMIT_MODEL))
@@ -119,10 +125,14 @@ fetch_claude_native() {
       billing:{
         extraUsage:(
           (try ($d.CLAUDE_SPEND // "" | fromjson) catch null) as $spend
+          # extra_usage states the cap and what was spent in minor units; it
+          # stands in when spend leaves them out.
+          | ((($d.EXTRA_USAGE_DECIMALS // "") | tonumber?) // 2) as $dec
+          | ((($d.EXTRA_USAGE_LIMIT // "") | tonumber?) // 0) as $cap
           | {
               enabled:(($d.EXTRA_USAGE_ENABLED // "") == "true"),
-              used:($spend.used.amount // null),
-              limit:($spend.limit.amount // null),
+              used:($spend.used.amount // (if $cap > 0 then (((($d.EXTRA_USAGE_USED // "") | tonumber?) // 0) / pow(10; $dec)) else null end)),
+              limit:($spend.limit.amount // (if $cap > 0 then $cap / pow(10; $dec) else null end)),
               currency:($spend.limit.currency // $spend.used.currency // nullable($d.EXTRA_USAGE_CURRENCY)),
               limitReached:(($d.EXTRA_USAGE_LIMIT_REACHED // "") == "true"),
               disabledReason:nullable($d.EXTRA_USAGE_DISABLED_REASON)
