@@ -14,6 +14,7 @@ All settings are stored through Dux Shell. Plugin updates do not overwrite user 
 | `pillMode` | `auto`, `custom`, `top` | `auto` | Bar pill providers: measurable providers, an explicit compact subset, or the most-used provider. |
 | `pillProviders` | comma-separated IDs | provider selection | Strict provider subset used by `custom` pill mode. The settings UI exposes this as provider chips and never falls back to every tracked provider. |
 | `claudeProfiles` | JSON object (stored as a string) | `{}` | Up to 16 named Claude accounts, keyed by unique `claude-...` provider IDs; each entry contains `name` and an absolute `configDir`. Manage them under **Claude profiles** in settings. |
+| `antigravityAccounts` | JSON object (stored as a string) | `{}` | Up to 16 Google accounts tracked as their own Antigravity cards, keyed by unique `antigravity-...` provider IDs; each entry contains `name` and `email`. Manage them under **Antigravity accounts** in settings; see [Multiple Antigravity accounts](#multiple-antigravity-accounts). |
 | `barWindowOverrides` | `provider:slot,...` | empty | Per-provider bar usage window, for example `claude:secondary`. Slot is `primary`, `secondary`, `tertiary`, `highest` (most-constrained), `all`, or several windows joined with `+`, such as `claude:primary+secondary`. A provider without a pair uses the automatic window (**Automatic** in Settings): the primary window, unless the primary still has room while a later window is used up (100% or more), in which case that window is shown, so an account blocked by its weekly limit reads 100% rather than an idle 5 hour window's 0%. `primary` keeps the primary window even then. With more than one window the pill tags each percentage with its length (`5h 45% / 7d 80%`), and the `top`/`auto` pill modes rank the provider by the highest of them. The card header and its ring follow the automatic window too; card bodies list every window, and sorting, the hero, the fleet rollup and history keep the primary window. Notifications follow the displayed window by default (`notifyWindowScope` = `displayed`). Windows missing from the payload are skipped; when none of the chosen windows exists, the primary window is shown. |
 | `pillTooltip` | `true` / `false` | `true` | Hovering the bar pill shows the provider, the quota window the percentage came from, and the reset. With one provider in the pill it also appends `resets in ...`. |
 | `pillShowNames` | `true` / `false` | `true` | Show each provider's name in the horizontal bar pill. `false` keeps only the logo and percentage; the tooltip still names the provider. Vertical bars never show names. |
@@ -76,6 +77,43 @@ different account to keep historical data separate. Resetting settings clears al
 profile definitions. Paths are literal, not shell expressions: `~` and `$HOME` are
 not expanded. IDs use lowercase letters, digits, `_` or `-` after `claude-` (1–56
 characters; the first must be a letter or digit). Names are 1–80 characters.
+
+## Multiple Antigravity accounts
+
+The `antigravity` card reads every Google account signed in on this machine
+(the Antigravity app and IDE, the `agy` CLI, the ACP token file and the desktop
+keyring) and lists them in one card. To get a separate card, bar pill, pin,
+bar window and alert per account, open **Antigravity accounts** in settings:
+
+- **Find signed-in accounts** runs the Antigravity adapter once and lists the
+  accounts it can read; **Track** adds one with its email as the name.
+- **Add an account by email** takes the Google account email, an optional
+  display name and an optional provider ID. Without an ID one is derived from
+  the email (`me.work@example.com` becomes `antigravity-me-work`).
+
+Each tracked account is a provider of its own (`antigravity-<id>`). It reads
+only the signed-in session whose email matches (compared without case), so it
+shows that account's quota pools and the plan name Google reports for it
+(`loadCodeAssist` `paidTier`, else `currentTier`). It does not sign in by
+itself: sign in to the account first in an Antigravity installation or with
+`agy`. When no session holds the email, the card says the account is not
+signed in; when the session holding it fails to refresh, the card shows that
+error instead. The combined `antigravity` card keeps showing every account.
+
+IDs use lowercase letters, digits, `_` or `-` after `antigravity-` (1–51
+characters; the first must be a letter or digit). Names are 1–80 characters,
+emails must be unique, and at most 16 accounts are kept. **Remove** deletes the
+account and its selection, pin, custom-pill and alert/window overrides, but not
+credentials, caches or history. Emails stay in your local
+`plugin_settings.json`; they are passed to the adapter in the
+`AIOC_ANTIGRAVITY_ACCOUNTS` environment variable and never sent anywhere
+except to Google's own endpoints as part of the existing sign-in.
+
+When upgrading from a version without Antigravity accounts, restart Dux Shell
+once (`dms restart`) so Qt discovers the new `accounts/` JavaScript module. Dux
+Shell reads `plugin_settings.json` only at start-up, so an account added by
+editing that file by hand also needs a restart; accounts added in settings
+apply at the next refresh.
 
 When upgrading from a version without Claude profiles, restart Dux Shell once
 (`dms restart`) so Qt discovers the new JavaScript module; later profile changes

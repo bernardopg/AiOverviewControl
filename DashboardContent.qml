@@ -3298,8 +3298,17 @@ PopoutComponent {
 
                     InfoPill {
                         iconName: "person"
-                        label: card.provider.provider === "antigravity" && root.accountsForProvider(card.provider).length >= 2 ? t("card.accounts", "Accounts") : t("card.account", "Account")
+                        label: root.isAntigravityProvider(card.provider.provider) && root.accountsForProvider(card.provider).length >= 2 ? t("card.accounts", "Accounts") : t("card.account", "Account")
                         value: root.providerAccount(card.provider)
+                        accentColor: card.accentColor
+                    }
+
+                    InfoPill {
+                        objectName: "provider-plan-" + card.provider.provider
+                        visible: root.providerPlan(card.provider) !== "—"
+                        iconName: "workspace_premium"
+                        label: t("card.plan", "Plan")
+                        value: root.providerPlan(card.provider)
                         accentColor: card.accentColor
                     }
 

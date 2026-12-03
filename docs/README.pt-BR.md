@@ -82,7 +82,9 @@ para ver cada janela e o reset.
 **🤖 Telemetria local detalhada**<br />
 Claude, Codex, OpenCode, 9Router, pi, Ori e Hermes mostram tokens, custo, modelos e projetos
 com gráfico de sete dias — lidos de dados que já estão no seu disco. Acompanhe
-várias contas Claude lado a lado, cada uma com seu próprio `CLAUDE_CONFIG_DIR`.
+várias contas Claude lado a lado, cada uma com seu próprio `CLAUDE_CONFIG_DIR`,
+e cada conta Google conectada como seu próprio
+[card do Antigravity](./configuration.md#multiple-antigravity-accounts).
 Claude e Codex também mostram créditos, uso extra e resets de limite, e podem
 usar um reset disponível após confirmação. Uma
 [ponte opcional com a status line](./configuration.md#claude-code-status-line-bridge)

@@ -213,6 +213,7 @@ The settings sit in foldable groups: **General** (language, refresh interval),
 **Bar pill**, **Dashboard**, **Notifications**, **Providers** (with a search
 field over the 45 adapters, readiness, pinning and
 [Detect providers](#detect-providers)), **Claude profiles**,
+**Antigravity accounts**,
 **History and data** and **Diagnostics and tests**. A folded group shows a
 one-line summary of its state, such as `Custom · 3 in the bar`; the button
 next to the health re-check expands or collapses every group. The page

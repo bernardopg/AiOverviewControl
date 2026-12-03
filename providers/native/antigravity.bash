@@ -16,7 +16,11 @@ fetch_antigravity_native() {
   local alt_user_agent=""
   [ -n "${ANTIGRAVITY_USER_AGENT:-}" ] || alt_user_agent="antigravity/cli/${client_version} darwin/arm64"
   local platform="${ANTIGRAVITY_PLATFORM:-3}"
-  local accounts_file account_errors_file request_error_file tmp_body quota_body rt refreshed at id_token email install db
+  local accounts_file account_errors_file request_error_file tmp_body quota_body quota_out plan rt refreshed at id_token email install db
+  # A tracked account card (antigravity-<id>) keeps only the session signed
+  # in to this email; the dispatcher sets it from AIOC_ANTIGRAVITY_ACCOUNTS.
+  local want_email
+  want_email="$(printf '%s' "${ANTIGRAVITY_ACCOUNT_EMAIL_FILTER:-}" | tr '[:upper:]' '[:lower:]')"
   local -a dbs=()
 
   accounts_file="$(mktemp)"
@@ -105,17 +109,20 @@ fetch_antigravity_native() {
         id_token="$(printf '%s' "$refreshed" | cut -f2)"
         email="$(antigravity_email_from_idtoken "$id_token")"
         [ -n "$email" ] || email="Antigravity account"
+        antigravity_email_wanted "$want_email" "$email" || continue
         # Skip a duplicate account already collected from another install dir.
         case "$seen_emails" in *" $email "*) continue ;; esac
         seen_emails="$seen_emails$email "
         : > "$tmp_body"
         : > "$request_error_file"
-        if ! quota_body="$(antigravity_quota_request_body "$at" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")"; then
+        if ! quota_out="$(antigravity_quota_request_body "$at" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")"; then
           antigravity_append_account_error "$account_errors_file" "$install" "$email" "loadCodeAssist" \
             "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
           continue
         fi
-        antigravity_fetch_account \
+        quota_body="$(printf '%s\n' "$quota_out" | sed -n 1p)"
+        plan="$(printf '%s\n' "$quota_out" | sed -n 2p)"
+        ANTIGRAVITY_ACCOUNT_PLAN="$plan" antigravity_fetch_account \
           "$accounts_file" "$account_errors_file" "$tmp_body" "$install" "$email" \
           "IDE session OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
       done
@@ -158,15 +165,20 @@ fetch_antigravity_native() {
             at="$(printf '%s' "$refreshed" | cut -f1)"
             email="$(antigravity_email_from_idtoken "$(printf '%s' "$refreshed" | cut -f2)")"
             [ -n "$email" ] || email="Antigravity CLI"
+            # Another account than the filtered one counts as already seen,
+            # so the case below skips it.
+            antigravity_email_wanted "$want_email" "$email" || seen_emails="$seen_emails$email "
             case "$seen_emails" in *" $email "*) : ;; *)
               seen_emails="$seen_emails$email "
               : > "$tmp_body"
               : > "$request_error_file"
-              if ! quota_body="$(antigravity_quota_request_body "$at" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")"; then
+              if ! quota_out="$(antigravity_quota_request_body "$at" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")"; then
                 antigravity_append_account_error "$account_errors_file" "$source_label" "$email" "loadCodeAssist" \
                   "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
               else
-                antigravity_fetch_account \
+                quota_body="$(printf '%s\n' "$quota_out" | sed -n 1p)"
+                plan="$(printf '%s\n' "$quota_out" | sed -n 2p)"
+                ANTIGRAVITY_ACCOUNT_PLAN="$plan" antigravity_fetch_account \
                   "$accounts_file" "$account_errors_file" "$tmp_body" "$source_label" "$email" \
                   "CLI OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
               fi
@@ -180,7 +192,28 @@ fetch_antigravity_native() {
     rm -rf "$local_rpc_dir"
   fi
 
+  # A tracked account card shows only its own errors: a failed refresh of an
+  # unknown session or another account belongs to the aggregate card.
+  # A session whose token refresh failed has no known email, so it may be
+  # this account: say so instead of claiming it is not signed in.
+  local unrefreshed=0
+  if [ -n "$want_email" ] && [ -s "$account_errors_file" ]; then
+    unrefreshed="$(jq -s '[.[] | select(.stage == "oauth-refresh")] | length' "$account_errors_file" 2>/dev/null || echo 0)"
+    jq -c --arg email "$want_email" 'select((.email | ascii_downcase) == $email)' \
+      "$account_errors_file" > "$account_errors_file.mine" 2>/dev/null || : > "$account_errors_file.mine"
+    mv "$account_errors_file.mine" "$account_errors_file"
+  fi
+
   # --- No account collected: emit an isolated, honest error. ---
+  if [ ! -s "$accounts_file" ] && [ -n "$want_email" ] && [ ! -s "$account_errors_file" ]; then
+    rm -f "$tmp_body" "$accounts_file" "$account_errors_file" "$request_error_file"
+    if [ "${unrefreshed:-0}" -gt 0 ]; then
+      json_error antigravity antigravity-local 2 authentication "${want_email} was not found: an Antigravity session could not be refreshed. The combined Antigravity card shows the error."
+    else
+      json_error antigravity antigravity-local 2 authentication "${want_email} is not signed in to Antigravity on this machine. Sign in to it in Antigravity or the agy CLI."
+    fi
+    return 0
+  fi
   if [ ! -s "$accounts_file" ]; then
     if [ -s "$account_errors_file" ]; then
       jq -cs '
@@ -214,7 +247,8 @@ fetch_antigravity_native() {
             provider:"antigravity",
             source:"antigravity-internal",
             usage:{
-              identity:{providerID:"antigravity", accountEmail:$lead.email, loginMethod:$lead.loginMethod},
+              identity:({providerID:"antigravity", accountEmail:$lead.email, loginMethod:$lead.loginMethod}
+                + (if ($lead.plan // "") != "" then {plan:$lead.plan} else {} end)),
               accountEmail:$lead.email,
               loginMethod:$lead.loginMethod,
               primary:(($lead.windows | sort_by(-.usedPercent))[0] // null),

@@ -751,6 +751,9 @@ jobs:
       - name: Independent Claude profiles
         run: tests/test-claude-profiles.sh
 
+      - name: Tracked Antigravity accounts
+        run: tests/test-antigravity-accounts.sh
+
       - name: Claude OAuth renewal through the CLI
         run: tests/test-claude-auth-renew.sh
 

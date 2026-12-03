@@ -10,6 +10,7 @@ import qs.Widgets
 import qs.Modules.Plugins
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
+import "accounts/AntigravityAccounts.js" as AntigravityAccounts
 
 PluginComponent {
     id: root
@@ -28,6 +29,8 @@ PluginComponent {
     property int usageRequestId: 0
     property int timedOutRequestId: -1
     readonly property var claudeProfiles: ClaudeProfiles.parse(pluginData.claudeProfiles || "{}")
+    // Antigravity accounts tracked as their own providers (antigravity-<id>).
+    readonly property var antigravityAccounts: AntigravityAccounts.parse(pluginData.antigravityAccounts || "{}")
     property string providerSelection: (pluginData.providerSelection || "codex,claude,copilot").trim()
     property bool showErrorProviders: String(pluginData.showErrorProviders ?? "true") === "true"
     property string pillMode: (pluginData.pillMode || "auto")
@@ -176,7 +179,7 @@ PluginComponent {
     // Hosted model providers first; the trailing group collects local and
     // non-provider tooling (self-hosted inference, gateways/routers, agent
     // harness analytics) so the picker keeps them visually separated.
-    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "ori", "hermes"].concat(Object.keys(claudeProfiles))
+    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
 
     readonly property var selectedProviders: {
         const parts = providerSelection.split(",");
@@ -624,6 +627,7 @@ PluginComponent {
 
     function providerName(providerId) {
         if (claudeProfiles[providerId]) return claudeProfiles[providerId].name;
+        if (antigravityAccounts[providerId]) return antigravityAccounts[providerId].name;
         const names = {
             codex: "Codex",
             claude: "Claude",
@@ -714,8 +718,21 @@ PluginComponent {
         return aliases[normalized] || normalized;
     }
 
+    // The aggregate Antigravity card or one tracked Antigravity account.
+    function isAntigravityProvider(providerId) {
+        return AntigravityAccounts.isAntigravity(providerId);
+    }
+
+    // The built-in provider a Claude profile or tracked Antigravity account
+    // stands for: its logo, accent and console link.
+    function baseProviderId(providerId) {
+        if (claudeProfiles[providerId]) return "claude";
+        if (AntigravityAccounts.isAccountId(providerId)) return "antigravity";
+        return providerId;
+    }
+
     function notificationIconPath(providerId) {
-        const canonicalId = claudeProfiles[providerId] ? "claude" : notificationProviderId(providerId);
+        const canonicalId = notificationProviderId(baseProviderId(providerId));
         if (canonicalId.length === 0 || _pluginDir.length === 0) {
             return "dialog-warning";
         }
@@ -813,9 +830,10 @@ PluginComponent {
     }
 
     // What provider detection scans: every catalog provider except Claude
-    // profiles, which are added with their own directory in settings.
+    // profiles and tracked Antigravity accounts, which settings adds with
+    // their own directory or email.
     readonly property var detectCatalog: availableProviderOptions.filter(function (id) {
-        return !/^claude-/.test(id);
+        return !/^claude-/.test(id) && !AntigravityAccounts.isAccountId(id);
     }).map(function (id) {
         return {id: id, name: providerName(id)};
     })
@@ -905,7 +923,7 @@ PluginComponent {
         if (!usage)
             return "—";
         const accounts = accountsForProvider(provider);
-        if (provider.provider === "antigravity" && accounts.length >= 2) {
+        if (isAntigravityProvider(provider.provider) && accounts.length >= 2) {
             return t("card.accounts_count", "{count} local accounts", {
                 count: accounts.length
             });
@@ -913,6 +931,12 @@ PluginComponent {
         if (usage.identity && usage.identity.accountEmail)
             return usage.identity.accountEmail;
         return usage.accountEmail || "—";
+    }
+
+    // Plan the account reports (an Antigravity tier, for example), or "—".
+    function providerPlan(provider) {
+        const identity = provider && provider.usage && provider.usage.identity ? provider.usage.identity : null;
+        return identity && identity.plan ? String(identity.plan) : "—";
     }
 
     function providerLogin(provider) {
@@ -1020,7 +1044,7 @@ PluginComponent {
         resettingProviderId = normalizeProviderId(providerId);
         resetBuffer = "";
         lastResetResult = null;
-        procReset.environment = {"AIOC_CLAUDE_PROFILES": JSON.stringify(claudeProfiles)};
+        procReset.environment = adapterEnvironment();
         procReset.command = ["bash", resetLimitsScript, resettingProviderId];
         procReset.running = true;
     }
@@ -1113,7 +1137,7 @@ PluginComponent {
             return Theme.success;
         if (providerId === "hermes")
             return Theme.primary;
-        if (providerId === "antigravity")
+        if (isAntigravityProvider(providerId))
             return Theme.primary;
         if (providerId === "gemini")
             return Theme.secondary;
@@ -1249,7 +1273,7 @@ PluginComponent {
         if (!usage)
             return [];
         const accounts = accountsForProvider(provider);
-        if (provider.provider === "antigravity" && showAntigravityModelDetails && accounts.length === 1 && accounts[0].modelWindows && accounts[0].modelWindows.length) {
+        if (isAntigravityProvider(provider.provider) && showAntigravityModelDetails && accounts.length === 1 && accounts[0].modelWindows && accounts[0].modelWindows.length) {
             const modelWindows = accounts[0].modelWindows;
             const detailed = [];
             for (let i = 0; i < modelWindows.length; i++) {
@@ -1261,7 +1285,7 @@ PluginComponent {
             }
             return detailed;
         }
-        if (provider.provider === "antigravity" && accounts.length === 1 && accounts[0].windows && accounts[0].windows.length) {
+        if (isAntigravityProvider(provider.provider) && accounts.length === 1 && accounts[0].windows && accounts[0].windows.length) {
             const acctWindows = accounts[0].windows;
             const detailed = [];
             for (let i = 0; i < acctWindows.length; i++) {
@@ -1611,7 +1635,9 @@ PluginComponent {
     }
 
     function accountEmailFor(account) {
-        return account && account.email ? account.email : "";
+        if (!account || !account.email)
+            return "";
+        return account.plan ? account.email + "  ·  " + account.plan : account.email;
     }
 
     function accountWorstPercent(account) {
@@ -1651,7 +1677,7 @@ PluginComponent {
         const windowData = primaryUsageWindow(provider);
         if (windowData && windowData.displayValue && String(windowData.displayValue).length > 0) {
             const label = windowData.resetDescription ? windowLabel(windowData) : t("status.usage", "usage");
-            const reset = provider.provider === "antigravity" ? formatTimeUntil(windowData.resetsAt) : "";
+            const reset = isAntigravityProvider(provider.provider) ? formatTimeUntil(windowData.resetsAt) : "";
             if (reset && reset !== "—") {
                 return `${source} · ${label} · ${windowData.displayValue} · ${t("status.reset", "reset")} ${reset}`;
             }
@@ -1813,7 +1839,7 @@ PluginComponent {
             warp: "https://app.warp.dev",
             amp: "https://ampcode.com"
         };
-        return urls[claudeProfiles[providerId] ? "claude" : providerId] || "";
+        return urls[baseProviderId(providerId)] || "";
     }
 
     function openProviderConsole(providerId, providerSource) {
@@ -2127,6 +2153,7 @@ PluginComponent {
         return {
             "AIOC_HISTORY_MAX": historyRetention,
             "AIOC_CLAUDE_PROFILES": JSON.stringify(claudeProfiles),
+            "AIOC_ANTIGRAVITY_ACCOUNTS": JSON.stringify(antigravityAccounts),
             "AIOC_OPENROUTER_VIEW": openrouterView
         };
     }

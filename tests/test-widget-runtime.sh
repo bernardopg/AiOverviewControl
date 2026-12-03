@@ -31,7 +31,7 @@ pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/plugin/providers" "$TMP/home" "$TMP/bin"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -r "$ROOT/lib" "$ROOT/detect" "$TMP/plugin/"
+cp -r "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$TMP/plugin/"
 cp -r "$ROOT/i18n" "$ROOT/assets" "$TMP/plugin/"
 for name in get-provider-usage get-provider-health get-local-analytics get-claude-usage get-9router-analytics get-pi-analytics get-hermes-analytics get-usage-history get-history-stats get-exchange-rates record-usage-history; do
     printf '#!/bin/bash\nprintf '\''{"providers":[],"error":"fixture"}\\n'\''\n' > "$TMP/plugin/providers/$name"
@@ -436,6 +436,37 @@ ShellRoot {
                     console.error("SMOKE FAIL: Claude profile creation, identity or catalog"); return;
                 }
                 settings.addClaudeProfile("claude-personal", "Personal", "/tmp/personal");
+                // Tracked Antigravity accounts: validation, the form, identity
+                // and removal from every saved list.
+                for (const values of [["antigravity-x", "Bad", "not-an-email"], ["claude-x", "Bad", "a@example.com"]]) {
+                    if (settings.addAntigravityAccount(values[0], values[1], values[2])) {
+                        console.error("SMOKE FAIL: accepted invalid Antigravity account"); return;
+                    }
+                }
+                input.findChild(settings, "antigravity-account-email").text = "Work.Me@Example.com";
+                input.findChild(settings, "antigravity-account-add").clicked();
+                widget.pluginData = service.data;
+                const agId = "antigravity-work-me";
+                if (!settings.isSelected(agId) || widget.providerName(agId) !== "work.me@example.com"
+                    || widget.availableProviderOptions.indexOf(agId) < 0
+                    || widget.detectCatalog.find(entry => entry.id === agId) !== undefined
+                    || settings.allProviders.find(p => p.id === agId) === undefined
+                    || !widget.isAntigravityProvider(agId) || widget.isAntigravityProvider("agy")
+                    || widget.providerConsoleUrl(agId, "") !== widget.providerConsoleUrl("antigravity", "")
+                    || widget.notificationIconPath(agId) !== widget.notificationIconPath("antigravity")
+                    || widget.providerPlan({usage: {identity: {plan: "Google AI Pro"}}}) !== "Google AI Pro"
+                    || widget.providerPlan({usage: {}}) !== "—"
+                    || widget.accountEmailFor({email: "a@b.c", plan: "Pro"}) !== "a@b.c  ·  Pro"
+                    || settings.addAntigravityAccount("", "Duplicate", "work.me@example.com")
+                    || input.findChild(settings, "antigravity-account-email").text !== "") {
+                    console.error("SMOKE FAIL: Antigravity account creation, identity or catalog"); return;
+                }
+                settings.removeAntigravityAccount(agId);
+                widget.pluginData = service.data;
+                if (settings.isSelected(agId) || widget.availableProviderOptions.indexOf(agId) >= 0
+                    || Object.keys(settings.antigravityAccounts).length !== 0) {
+                    console.error("SMOKE FAIL: Antigravity account removal"); return;
+                }
                 input.findChild(settings, "setting-showRemainingQuota").toggled(true);
                 settings.saveValue("historyRetention", "321");
                 widget.pluginData = service.data;
@@ -751,7 +782,7 @@ ShellRoot {
                 root.step = 20;
             } else if (root.step === 20) {
                 const unreachable = Object.keys(settings.settingDefaults)
-                    .filter(key => ["pinnedProviders", "pillProviders", "claudeProfiles"].indexOf(key) < 0)
+                    .filter(key => ["pinnedProviders", "pillProviders", "claudeProfiles", "antigravityAccounts"].indexOf(key) < 0)
                     .filter(key => !input.findChild(settings, "setting-" + key));
                 const groups = settings.groupIds.filter(id => !input.findChild(settings, "settings-group-" + id));
                 if (unreachable.length > 0 || groups.length > 0 || !settings.allGroupsExpanded) {

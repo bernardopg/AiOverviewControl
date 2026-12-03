@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Antigravity accounts**: track each Google account signed in to Antigravity as its own provider (`antigravity-<id>`), with its own card, bar pill, pin, bar window, alerts and IPC focus target, the way Claude profiles work. Settings → **Antigravity accounts** lists the accounts the adapter can read (**Find signed-in accounts** → **Track**) or adds one by email; each card reads only the session signed in to that email, says so when that account is not signed in or its session fails to refresh, and shows the plan name Google reports for it. The combined `antigravity` card keeps listing every account. Up to 16 accounts, stored as `antigravityAccounts` in the local plugin settings. Covered by `tests/test-antigravity-accounts.sh`, the QML smoke test and the widget runtime test. Upgrading needs one `dms restart` for the new `accounts/` module.
+
+### Docs
+
+- Antigravity plans and quotas (Individuals, Google AI Pro, Ultra, Gemini Enterprise), why Workspace and Workspace for Education accounts stay on the starter quota, the internal quota endpoints the adapter calls, and the Gemini CLI daily request limits and the 2026-06-18 move of individual and Google One accounts to Antigravity, in `docs/providers.md`.
+
 ### Fixes
 
 - **Antigravity** shows every cloud quota pool again for accounts whose pools depend on the client identity. Google now gives each account its quota pools per User-Agent: one account receives **Gemini Models** only when asked as the `agy` CLI (`antigravity/cli/*`), another receives **Claude & OpenAI Models** only as the IDE (`antigravity/ide/*`), so switching the default identity would fix one and break the other. The adapter now asks the cloud quota summary as both identities and merges the groups; a failed second answer leaves the first one unchanged, and setting `ANTIGRAVITY_USER_AGENT` pins a single identity as before. Covered by `tests/test-antigravity-live.sh` (#144).

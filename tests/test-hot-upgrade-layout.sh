@@ -31,6 +31,8 @@ lib_expected='BarWindows.js'
 # running shell on first use.
 detect_expected='DetectProvidersPanel.qml
 ProviderDetect.js'
+# Tracked Antigravity accounts (2.7.0), also a new directory.
+accounts_expected='AntigravityAccounts.js'
 
 list() { git -C "$ROOT" ls-files -- "$@" | sed 's|.*/||' | LC_ALL=C sort; }
 root_actual="$(git -C "$ROOT" ls-files -- '*.qml' '*.js' qmldir | grep -v / | LC_ALL=C sort)"
@@ -47,17 +49,22 @@ detect_actual="$(list 'detect/*')"
   || fail "detect/ runtime files changed; put a new module in a new directory:
 $(diff <(printf '%s\n' "$detect_expected") <(printf '%s\n' "$detect_actual") || true)"
 
+accounts_actual="$(list 'accounts/*')"
+[ "$accounts_actual" = "$accounts_expected" ] \
+  || fail "accounts/ runtime files changed; put a new module in a new directory:
+$(diff <(printf '%s\n' "$accounts_expected") <(printf '%s\n' "$accounts_actual") || true)"
+
 # Every QML/JavaScript directory the plugin loads from is one of those above.
 dirs="$(git -C "$ROOT" ls-files -- '*.qml' '*.js' | grep -vE '^(tests|scripts|docs|\.github)/' \
   | sed -n 's|/[^/]*$||p' | LC_ALL=C sort -u)"
-[ "$dirs" = "$(printf 'detect\nlib')" ] || fail "unexpected runtime directories: $dirs"
+[ "$dirs" = "$(printf 'accounts\ndetect\nlib')" ] || fail "unexpected runtime directories: $dirs"
 
 # Every relative import names a file that exists with that exact spelling.
 while IFS= read -r line; do
   file="${line%%:*}"
   target="$(sed -E 's/^[^"]*"([^"]+)".*/\1/' <<<"${line#*:}")"
   [ -f "$ROOT/$(dirname "$file")/$target" ] || fail "$file imports missing $target"
-done < <(cd "$ROOT" && grep -HE '^import "[^"]+\.(js|qml)"' -- *.qml lib/*.js detect/*.qml 2>/dev/null || true)
+done < <(cd "$ROOT" && grep -HE '^import "[^"]+\.(js|qml)"' -- *.qml lib/*.js detect/*.qml accounts/*.js 2>/dev/null || true)
 grep -q '^import "lib/BarWindows.js" as BarWindows$' "$ROOT/AiOverviewControlWidget.qml" \
   || fail "widget does not import lib/BarWindows.js"
 grep -q '^import "lib/BarWindows.js" as BarWindows$' "$ROOT/AiOverviewControlSettings.qml" \

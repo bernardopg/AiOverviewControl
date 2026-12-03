@@ -7,6 +7,8 @@ umask 077
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-profile-common"
 # shellcheck source=providers/vault-common
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/vault-common"
+# shellcheck source=providers/antigravity-account-common
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/antigravity-account-common"
 
 # What made a provider ready, for the settings readiness row and for provider
 # detection: a kind (key, login, local, vault, cli or keyring) and a label (a
@@ -227,11 +229,17 @@ status_for() {
         status="missing"; detail="gemini CLI or API key"
       fi
       ;;
-    antigravity|agy)
+    antigravity|agy|antigravity-*)
       # A bare secret-tool cannot tell whether the keyring holds an
       # Antigravity sign-in without a lookup that may raise an unlock prompt,
       # so it stays the weakest evidence.
-      if has_antigravity_file_credentials \
+      # A tracked account needs a valid email; which signed-in session holds
+      # it is only known after a token refresh, so readiness stays offline
+      # and reports the same session evidence as the aggregate card.
+      if [[ "$provider" == antigravity-* ]] && ! antigravity_account_email "$provider" >/dev/null; then
+        status="missing"
+        detail="Invalid Antigravity account email"
+      elif has_antigravity_file_credentials \
         || { { has_path local -r "${XDG_CONFIG_HOME:-$HOME/.config}/Antigravity IDE/User/globalStorage/state.vscdb" \
             || has_path local -r "${XDG_CONFIG_HOME:-$HOME/.config}/Antigravity/User/globalStorage/state.vscdb"; } \
           && command -v sqlite3 >/dev/null 2>&1; } \
