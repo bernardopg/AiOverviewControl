@@ -495,8 +495,8 @@ antigravity_quota_request_body() {
     return 1
   fi
   project="$(jq -r '.cloudaicompanionProject // empty | if type == "string" then . elif type == "object" then (.id // empty) else empty end' "$tmp_body" 2>/dev/null || true)"
-  plan="$(jq -r 'first([.paidTier, .currentTier][] | objects | .name | strings
-    | gsub("[[:cntrl:]]"; "") | select(length > 0)) // empty' "$tmp_body" 2>/dev/null || true)"
+  local plan_filter='first([.paidTier, .currentTier][] | objects | .name | strings | gsub("[[:cntrl:]]"; "") | select(length > 0)) // empty'
+  plan="$(jq -r "$plan_filter" "$tmp_body" 2>/dev/null || true)"
   rm -f "$tmp_body"
 
   if [ -n "${project:-}" ] && [ "$project" != "null" ]; then
