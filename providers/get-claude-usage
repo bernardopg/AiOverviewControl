@@ -41,9 +41,11 @@ PREPAID_UNAVAILABLE_TTL=86400  # seconds
 STATUSLINE_READING="${ACCOUNT_CACHE}/claude-statusline.json"
 STATUSLINE_MAX_AGE=600  # seconds
 STATUSLINE_USAGE_TTL=900  # seconds
-# A usage snapshot is valid with the canonical `limits[]` array (Claude 5) or
-# the older flat five_hour object; either one feeds the parser below.
-USAGE_VALID='(.limits | type == "array" and length > 0) or (.five_hour | type == "object")'
+# A usage snapshot is valid with the canonical `limits[]` array (Claude 5),
+# the older flat five_hour or seven_day objects, or, for a usage-billed seat
+# (Enterprise) that has no session or weekly window, its extra_usage or spend
+# object (issue #148); any of them feeds the parser below.
+USAGE_VALID='(.limits | type == "array" and length > 0) or (.five_hour | type == "object") or (.seven_day | type == "object") or (.extra_usage | type == "object") or (.spend | type == "object")'
 VERSION_CACHE_TTL=86400  # seconds: the CLI version changes on upgrade, not per refresh
 # shellcheck source=providers/claude-profile-common
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-profile-common"
@@ -132,6 +134,12 @@ EXTRA_USAGE_CURRENCY=""
 EXTRA_USAGE_DECIMALS=2
 EXTRA_USAGE_LIMIT_REACHED="false"
 EXTRA_USAGE_DISABLED_REASON=""
+# Whether the snapshot has a session or weekly window, and the spend cap
+# window that stands in when it has neither (a usage-billed seat).
+PLAN_WINDOWS=""
+SPEND_UTIL=""
+SPEND_RESET=""
+SPEND_PERIOD=""
 # One-line JSON objects (or empty): the dispatcher parses them with fromjson.
 CLAUDE_SPEND=""
 CLAUDE_PREPAID=""
@@ -479,6 +487,18 @@ elif [ -f "$CREDENTIALS" ]; then
     EXTRA_USAGE_LIMIT_REACHED=$(echo "$API_RESPONSE" | jq -r '.extra_usage.spend_limit_reached // false')
     EXTRA_USAGE_DISABLED_REASON=$(echo "$API_RESPONSE" | jq -r '.extra_usage.disabled_reason // "" | tostring')
 
+    # A usage-billed seat (Enterprise) has no session or weekly window: its
+    # only limit is the spend cap, so the card shows spend against that cap
+    # instead of two idle 0% windows (issue #148). As in Claude Code, the
+    # active limits[] entry, when there is one, names the cap's period
+    # (daily, weekly or monthly) and when it resets; extra_usage amounts are
+    # minor units and its utilization is already a percentage.
+    PLAN_WINDOWS=$(echo "$API_RESPONSE" | jq -r '([.limits[]? | select(.kind == "session" or .kind == "weekly_all")] | length > 0) or (.five_hour | type == "object") or (.seven_day | type == "object")' 2>/dev/null || true)
+    [ "$USAGE_SOURCE" != "statusline" ] || PLAN_WINDOWS=true
+    SPEND_WINDOW_FILTER='def minor: if type == "object" and (.amount_minor | type) == "number" then .amount_minor / pow(10; (.exponent // 2)) else null end; (.extra_usage // {}) as $x | ([.limits[]? | select(.is_active == true and (.group == "daily" or .group == "weekly" or .group == "monthly"))] | .[0] // {}) as $active | (.spend.limit | minor) as $cap | (if ($x.monthly_limit | type) == "number" and $x.monthly_limit > 0 then ($x.utilization // (($x.used_credits // 0) / $x.monthly_limit * 100)) elif ($cap | type) == "number" and $cap > 0 then (((.spend.used | minor) // 0) / $cap * 100) else empty end) as $pct | [$pct, ($active.resets_at // ""), ($active.group // "monthly")] | map(tostring) | join("\u001f")'
+    # Unit separators, not tabs: read would merge a missing reset into the next field.
+    IFS=$'\x1f' read -r SPEND_UTIL SPEND_RESET SPEND_PERIOD < <(echo "$API_RESPONSE" | jq -r "$SPEND_WINDOW_FILTER" 2>/dev/null || true) || true
+
     # `spend` states money as minor units plus an exponent, so it is the
     # unambiguous source for the monthly spend limit and what was spent.
     CLAUDE_SPEND=$(echo "$API_RESPONSE" | jq -c '
@@ -799,6 +819,10 @@ echo "EXTRA_USAGE_CURRENCY=${EXTRA_USAGE_CURRENCY}"
 echo "EXTRA_USAGE_DECIMALS=${EXTRA_USAGE_DECIMALS}"
 echo "EXTRA_USAGE_LIMIT_REACHED=${EXTRA_USAGE_LIMIT_REACHED}"
 echo "EXTRA_USAGE_DISABLED_REASON=${EXTRA_USAGE_DISABLED_REASON}"
+echo "PLAN_WINDOWS=${PLAN_WINDOWS}"
+echo "SPEND_UTIL=${SPEND_UTIL}"
+echo "SPEND_RESET=${SPEND_RESET}"
+echo "SPEND_PERIOD=${SPEND_PERIOD}"
 echo "CLAUDE_SPEND=${CLAUDE_SPEND}"
 echo "CLAUDE_PREPAID=${CLAUDE_PREPAID}"
 echo "CLAUDE_RESETS=${CLAUDE_RESETS}"

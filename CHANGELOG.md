@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Claude** usage-billed seats (Claude Enterprise) no longer show `Claude usage request failed with HTTP 200.` The usage endpoint answers these seats with no session or weekly window, only `extra_usage` and `spend`, and the adapter rejected that answer as a failed request. It now accepts it, and the card shows spend against the cap as its only window, **Monthly spend** (or **Weekly spend** / **Daily spend** when the active limit has that period, with its reset), instead of an error or two idle 0% windows. The **Credits & limit resets** panel takes the cap and what was spent from `extra_usage` when `spend` leaves them out. A seat with no cap keeps the plan windows. Covered by `tests/test-cov-b-claude.sh` (#148).
+
+### Thanks
+
+- Thanks to [@gitblit](https://github.com/gitblit) for the report (#148), with the endpoint's answer for an Enterprise seat, the failing check and a proposed fix.
+
 ## 2.7.0 - 2026-12-03
 
 ### Added

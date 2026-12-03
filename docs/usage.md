@@ -167,6 +167,11 @@ in `~/.zshrc` is not found; see
   they are used before purchased ones), Codex credits and spend control, and
   each limit reset the account holds with its expiry date. With none, the
   panel says "No resets right now".
+- A usage-billed Claude seat (Claude Enterprise) has no session or weekly
+  limit, only a spend cap. Its card shows one window, **Monthly spend** (or
+  **Weekly spend** / **Daily spend** when the cap has that period): spend
+  against the cap, with its reset when the endpoint gives one. A seat with no
+  cap keeps the usual windows.
 - The ⟳ button next to ★ redeems a limit reset; its badge counts the resets
   left. It is disabled when no reset can be used now (a Claude reset may only
   be usable once you reach a limit). Every use opens a confirmation that shows
