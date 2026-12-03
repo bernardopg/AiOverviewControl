@@ -432,7 +432,9 @@ jobs:
           # get-provider-health, or Settings reports "unknown provider".
           health_src = Path('providers/get-provider-health').read_text()
           health_tokens = set()
-          for m in re.finditer(r'^\s+([\w.|/-]+)\)', health_src, re.M):
+          # A glob such as antigravity-* (tracked accounts) shares a case with its
+          # provider, so the pattern accepts '*' as part of a token.
+          for m in re.finditer(r'^\s+([\w.|/*-]+)\)', health_src, re.M):
               health_tokens.update(t.strip() for t in m.group(1).split('|'))
           missing_health = sorted(selectable - health_tokens)
 
