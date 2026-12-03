@@ -40,12 +40,16 @@ printf '\n' >> "$FAKE_CURL_LOG"
 
 out=""
 url=""
+ua=""
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
   case "${args[$i]}" in
     -o)
       out="${args[$((i + 1))]}"
       i=$((i + 1))
+      ;;
+    "User-Agent: "*)
+      ua="${args[$i]#User-Agent: }"
       ;;
     http://*|https://*)
       url="${args[$i]}"
@@ -102,6 +106,21 @@ case "$url" in
         ;;
       schema)
         write_body '{"unexpected":true}'
+        printf '200'
+        ;;
+      split)
+        # Issue #144: each client identity is only given some of the pools.
+        case "$ua" in
+          antigravity/ide/*)
+            write_body '{"groups":[{"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-5h","window":"5h","remainingFraction":0.1,"resetTime":"2026-07-20T05:00:00Z"},{"bucketId":"3p-weekly","window":"weekly","remainingFraction":0.6,"resetTime":"2026-07-27T00:00:00Z"}]}]}'
+            ;;
+          antigravity/cli/*)
+            write_body '{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-5h","window":"5h","remainingFraction":0.8,"resetTime":"2026-07-20T05:00:00Z"},{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.3,"resetTime":"2026-07-27T00:00:00Z"}]},{"displayName":"CLAUDE AND GPT MODELS","buckets":[{"bucketId":"3p-5h","window":"5h","remainingFraction":0.9,"resetTime":"2026-07-20T05:00:00Z"}]},{"displayName":7},"not-a-group"]}'
+            ;;
+          *)
+            write_body '{"groups":[{"displayName":"Pinned Models","buckets":[{"bucketId":"pin-5h","window":"5h","remainingFraction":0.5,"resetTime":"2026-07-20T05:00:00Z"}]}]}'
+            ;;
+        esac
         printf '200'
         ;;
       malformed_summary)
@@ -207,6 +226,32 @@ grep -Eq 'X-Client-Version[^0-9]*2\.6\.0' "$FAKE_CURL_LOG" \
   || { echo "expected X-Client-Version 2.6.0 in curl args" >&2; exit 1; }
 grep -Eq 'antigravity/ide/2\.6\.0' "$FAKE_CURL_LOG" \
   || { echo "expected antigravity/ide/2.6.0 User-Agent in curl args" >&2; exit 1; }
+
+# Issue #144: the default asks as both client identities and merges the
+# pools, so an account given Gemini Models only as the CLI (and Claude and
+# GPT only as the IDE) still shows all four windows. A group both answers
+# list keeps the first answer's values.
+: > "$FAKE_CURL_LOG"
+SPLIT="$(FAKE_FETCH_MODE=split ANTIGRAVITY_STATE_DB="$DB" run_adapter)"
+printf '%s' "$SPLIT" | jq -e '
+  .[0].error == null
+  and ([.[0].accounts[0].windows[].name] | sort) == ([
+    "Claude & OpenAI Models (5h)", "Claude & OpenAI Models (Weekly)",
+    "Gemini Models (5h)", "Gemini Models (Weekly)"] | sort)
+  and ([.[0].accounts[0].windows[] | select(.name == "Claude & OpenAI Models (5h)")][0].usedPercent == 90)
+' >/dev/null || { echo "client identity pools were not merged: $SPLIT" >&2; exit 1; }
+[ "$(grep -c 'retrieveUserQuotaSummary' "$FAKE_CURL_LOG")" = 2 ] \
+  || { echo "expected one quota summary request per client identity" >&2; exit 1; }
+grep -Eq 'antigravity/ide/2\.6\.0' "$FAKE_CURL_LOG" && grep -Eq 'antigravity/cli/2\.6\.0' "$FAKE_CURL_LOG" \
+  || { echo "expected antigravity/ide/2.6.0 and antigravity/cli/2.6.0 User-Agents" >&2; exit 1; }
+
+# An explicit ANTIGRAVITY_USER_AGENT pins one identity: one request, no merge.
+: > "$FAKE_CURL_LOG"
+PINNED="$(ANTIGRAVITY_USER_AGENT="custom/1.0" FAKE_FETCH_MODE=split ANTIGRAVITY_STATE_DB="$DB" run_adapter)"
+printf '%s' "$PINNED" | jq -e '[.[0].accounts[0].windows[].name] == ["Pinned Models (5h)"]' >/dev/null \
+  || { echo "ANTIGRAVITY_USER_AGENT did not pin one identity: $PINNED" >&2; exit 1; }
+[ "$(grep -c 'retrieveUserQuotaSummary' "$FAKE_CURL_LOG")" = 1 ] \
+  || { echo "a pinned User-Agent must send a single quota summary request" >&2; exit 1; }
 
 # The client version is overridable for forward compatibility.
 : > "$FAKE_CURL_LOG"

@@ -675,12 +675,52 @@ antigravity_local_rpc_summary_for() {
   done
 }
 
+# POST one Cloud Code Assist quota request as one client identity. Prints the
+# HTTP status; the exit status is curl's.
+antigravity_quota_post() {
+  local access_token="$1" user_agent="$2" quota_body="$3" url="$4" out="$5"
+  # Gemini Models quota pool is gated on client version >= 2.6.0 (issue #133).
+  local client_version="${ANTIGRAVITY_CLIENT_VERSION:-2.6.0}"
+  curl -sS --max-time 12 \
+      --config <(curl_header_config "Authorization: Bearer ${access_token}") \
+      -o "$out" -w '%{http_code}' -X POST \
+      -H "Content-Type: application/json" \
+      -H "User-Agent: ${user_agent}" \
+      -H "X-Client-Name: antigravity" \
+      -H "X-Client-Version: ${client_version}" \
+      -H "X-Goog-Api-Client: google-cloud-sdk vscode_cloudshelleditor/0.1" \
+      -d "$quota_body" \
+      "$url" 2>/dev/null
+}
+
+# The quota summary lists a pool only for the client identities Google
+# rolled it out to, and the rollout differs per account (issue #144): one
+# account gets Gemini Models only as `antigravity/cli/*` while its Claude and
+# GPT pool comes only as `antigravity/ide/*`, another gets both pools only as
+# `cli`. Ask again as the second identity and add the groups the first answer
+# lacks, so neither pool depends on which identity the account was given.
+# A failed second answer leaves the first one as it was.
+antigravity_merge_identity_groups() {
+  local body_file="$1" access_token="$2" user_agent="$3" quota_body="$4" url="$5"
+  local extra status merged
+  extra="$(mktemp)"
+  status="$(antigravity_quota_post "$access_token" "$user_agent" "$quota_body" "$url" "$extra")" || status=0
+  if [ "$status" = "200" ] && merged="$(jq -c --slurpfile extra "$extra" '
+      ([.groups[]?.displayName] | map(ascii_downcase)) as $have
+      | .groups += [($extra[0].groups // [])[]
+          | select(type == "object" and (.displayName | type) == "string")
+          | select((.displayName | ascii_downcase) as $n | ($have | index($n)) == null)]
+    ' "$body_file" 2>/dev/null)"; then
+    printf '%s\n' "$merged" > "$body_file"
+  fi
+  rm -f "$extra"
+}
+
 antigravity_fetch_account() {
   local accounts_file="$1" errors_file="$2" body_file="$3" install="$4" email="$5" login="$6"
   local access_token="$7" endpoint="$8" quota_body="$9" user_agent="${10}" preferred_method="${11}"
+  local alt_user_agent="${12:-}"
   local method status curl_status=0 message="" final_stage="$preferred_method"
-  # Gemini Models quota pool is gated on client version >= 2.6.0 (issue #133).
-  local client_version="${ANTIGRAVITY_CLIENT_VERSION:-2.6.0}"
 
   # The running app's own answer for this exact account, when one was
   # collected (antigravity_local_rpc_collect); otherwise the cloud endpoint.
@@ -698,16 +738,7 @@ antigravity_fetch_account() {
     final_stage="$method"
     : > "$body_file"
     curl_status=0
-    status="$(curl -sS --max-time 12 \
-        --config <(curl_header_config "Authorization: Bearer ${access_token}") \
-        -o "$body_file" -w '%{http_code}' -X POST \
-        -H "Content-Type: application/json" \
-        -H "User-Agent: ${user_agent}" \
-        -H "X-Client-Name: antigravity" \
-        -H "X-Client-Version: ${client_version}" \
-        -H "X-Goog-Api-Client: google-cloud-sdk vscode_cloudshelleditor/0.1" \
-        -d "$quota_body" \
-        "$endpoint/$method" 2>/dev/null)" || curl_status=$?
+    status="$(antigravity_quota_post "$access_token" "$user_agent" "$quota_body" "$endpoint/$method" "$body_file")" || curl_status=$?
 
     if [ "$curl_status" -ne 0 ]; then
       message="Antigravity $method request could not reach Google."
@@ -717,6 +748,9 @@ antigravity_fetch_account() {
       message="$(antigravity_http_error_message "$method" "$status" "$body_file")"
       case "$status" in 401|403|429) break ;; esac
       continue
+    fi
+    if [ -n "$alt_user_agent" ] && jq -e '(.groups | type) == "array"' "$body_file" >/dev/null 2>&1; then
+      antigravity_merge_identity_groups "$body_file" "$access_token" "$alt_user_agent" "$quota_body" "$endpoint/$method"
     fi
     if jq -e '(.groups | type) == "array"' "$body_file" >/dev/null 2>&1 \
         && antigravity_append_group_account "$accounts_file" "$body_file" "$install" "$email" "$login"; then
