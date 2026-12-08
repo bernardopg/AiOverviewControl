@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Project
+- Bump `github/codeql-action/upload-sarif` to v4.39.5 in the Scorecard workflow.
 
 - The **Labeler** workflow runs again. Since 2026-12-02 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it, so every Labeler run ended in **Startup failure**. The repository Actions policy `Labeler: allow pull_request_target`, versioned in `.github/repository-rules/labeler-pull-request-target.json` and documented in `docs/repository-rules.md`, allows that event for `labeler.yml` only; every other workflow keeps GitHub's default.
 
