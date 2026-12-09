@@ -2,13 +2,18 @@
 
 ## Unreleased
 
+## 2.8.0 - 2026-12-09
+
 ### Providers
-- New **OpenCode Console** card (`opencode-console`) for the pay-as-you-go balance of an OpenCode Console (formerly Zen) workspace. The main bar measures the balance against what it was right after the last top-up, so credits left from before the top-up count; the popout adds the auto-recharge rule, today's spend, the last 7 days and the week's top models. The balance comes from the routes the Console's Billing pages read, so it needs an owner's or admin's personal API key; a service account key shows the usage readings only. The key comes from `OPENCODE_CONSOLE_API_KEY` or a keyring entry (`AIOC_VAULT_OPENCODE_CONSOLE`).
+- New **OpenCode Console** card (`opencode-console`) for the pay-as-you-go balance of an OpenCode Console (formerly Zen) workspace. The bar pill and card header show the balance, and its bar measures it against what it was right after the last top-up (**Since top-up**), so credits left from before the top-up count, or against the credit limit of an invoiced workspace (**Credit limit**); the popout adds the auto-recharge rule, today's spend, the last 7 days and the week's top models. The balance comes from the routes the Console's Billing pages read, so it needs an owner's or admin's personal API key; a service account key shows the usage readings only. The key comes from `OPENCODE_CONSOLE_API_KEY` or a keyring entry (`AIOC_VAULT_OPENCODE_CONSOLE`). Covered by `tests/test-opencode-console.sh` (#153).
 
 ### Project
 - Bump `github/codeql-action/upload-sarif` to v4.39.5 in the Scorecard workflow.
-
 - The **Labeler** workflow runs again. Since 2026-12-02 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it, so every Labeler run ended in **Startup failure**. The repository Actions policy `Labeler: allow pull_request_target`, versioned in `.github/repository-rules/labeler-pull-request-target.json` and documented in `docs/repository-rules.md`, allows that event for `labeler.yml` only; every other workflow keeps GitHub's default.
+
+### Thanks
+
+- Thanks to [@brunofin](https://github.com/brunofin) for the OpenCode Console adapter (#153), with the Console's billing routes worked out and the baseline checked against a live workspace to the cent.
 
 ## 2.7.1 - 2026-12-03
 

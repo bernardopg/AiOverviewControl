@@ -267,6 +267,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/bernardopg/AiOve
 <a href="https://github.com/alvorithm" title="alvorithm"><img src="https://avatars.githubusercontent.com/u/807608?v=4&s=112" width="56" height="56" alt="alvorithm" /></a>
 <a href="https://github.com/DotRedstone" title="DotRedstone"><img src="https://avatars.githubusercontent.com/u/77906069?v=4&s=112" width="56" height="56" alt="DotRedstone" /></a>
 <a href="https://github.com/cauliyang" title="cauliyang"><img src="https://avatars.githubusercontent.com/u/38903141?v=4&s=112" width="56" height="56" alt="cauliyang" /></a>
+<a href="https://github.com/brunofin" title="brunofin"><img src="https://avatars.githubusercontent.com/u/8077237?v=4&s=112" width="56" height="56" alt="brunofin" /></a>
 
 <!-- CONTRIBUTORS:END -->
 
