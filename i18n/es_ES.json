@@ -270,6 +270,8 @@
   "window.tokens_week": "Tokens / semana",
   "window.tokens_month": "Tokens / mes",
   "window.balance": "Saldo",
+  "window.since_topup": "Desde la recarga",
+  "window.credit_limit": "Límite de crédito",
   "window.month_to_date": "Mes en curso",
   "window.total_used": "Total usado",
   "window.granted_credits": "Créditos otorgados",

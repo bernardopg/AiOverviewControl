@@ -823,9 +823,9 @@ PluginSettings {
     readonly property var previewSamples: ({
         codex: [42, 18], claude: [67, 81], copilot: [23], openrouter: [35], antigravity: [12, 55],
         gemini: [8], "kimi-code": [51, 30], zai: [74, 20], glm: [74, 20], minimax: [28, 61],
-        cursor: [58], grokbot: [46], opencode: [33, 12, 9], "opencode-console": [35], commandcode: [19, 40], xai: [27]
+        cursor: [58], grokbot: [46], opencode: [33, 12, 9], commandcode: [19, 40], xai: [27]
     })
-    readonly property var previewBalances: ({ deepseek: "¥9.34", kimi: "¥42.00", vercel: "$95.50", cline: "$13.74" })
+    readonly property var previewBalances: ({ deepseek: "¥9.34", kimi: "¥42.00", vercel: "$95.50", cline: "$13.74", "opencode-console": "$30.75" })
     readonly property var previewReadings: ({ pi: "$0.84", ori: "$1.27", hermes: "$0.52", opencode: "$2.10" })
 
     function previewUsage(id) {

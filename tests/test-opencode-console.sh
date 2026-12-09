@@ -77,11 +77,14 @@ printf 'Forbidden\n' >"$TMP/denied.txt"
 defaults
 out="$(run)"
 [ "$(field source)" = "opencode-console-api" ] || fail "source"
-[ "$(field usage.primary.displayValue)" = '$30.75 left of $38.75' ] || fail "balance against the post-top-up balance"
+[ "$(field usage.primary.displayValue)" = '$30.75' ] || fail "balance amount in the pill"
+[ "$(field usage.primary.isBalance)" = "true" ] || fail "balance window"
+[ "$(field usage.primary.hasLimit)" = "true" ] || fail "balance measured against the post-top-up balance"
 [ "$(field usage.primary.usedPercent)" = "20.65" ] || fail "percent (1 - 30.75/38.75)"
 [ "$(field usage.primary.resetDescription)" = "Since top-up · $(day 2)" ] || fail "top-up label"
 [ "$(field usage.secondary.displayValue)" = '$6.25 · 15 req' ] || fail "today"
 [ "$(field usage.tertiary.displayValue)" = '$9.25 · claude-sonnet-5-5 $5.00 · gpt-6.2-sol $4.25' ] || fail "week and top models"
+[ "$(field usage.tertiary.resetDescription)" = "Week and top models" ] || fail "week label the widget translates"
 [ "$(field billing.credits.balance)" = "30.75" ] || fail "billing balance"
 [ "$(field credits.remaining)" = "\$30.75 available · \$38.75 after the \$50.00 top-up on $(day 2) · auto-recharge off" ] || fail "credits text"
 grep -qx 'H Authorization: Bearer oc_sk_test' "$TMP/log" || fail "auth header"
@@ -95,7 +98,7 @@ grep -q 'request-logs.*&cursor=%7B%22v%22%3A2' "$TMP/log" || fail "second page a
 # 2. The baseline is final once the top-up day is over: the next refresh
 # reads it from the cache and asks no request logs.
 out="$(run)"
-[ "$(field usage.primary.displayValue)" = '$30.75 left of $38.75' ] || fail "cached baseline"
+[ "$(field usage.primary.usedPercent)" = "20.65" ] || fail "cached baseline"
 ! grep -q 'request-logs' "$TMP/log" || fail "request logs asked again"
 
 # 3. A top-up today is priced from the logs alone and not cached.
@@ -103,7 +106,7 @@ defaults
 jq --arg t "$(day 0)T00:00:01.000Z" '.[0].createdAt = $t' "$TMP/ledger.json" >"$TMP/today.json"
 answer ledger "$TMP/today.json"
 out="$(run)"
-[ "$(field usage.primary.displayValue)" = '$30.75 left of $32.50' ] || fail "same-day baseline (30.75 + 1.75)"
+[ "$(field usage.primary.usedPercent)" = "5.38" ] || fail "same-day baseline (1 - 30.75/32.50)"
 [ ! -f "$XDG_CACHE_HOME/AiOverviewControl/opencode-console-baseline.json" ] || fail "same-day baseline cached"
 out="$(run)"
 grep -q 'request-logs' "$TMP/log" || fail "same-day baseline recomputed"
@@ -121,6 +124,7 @@ answer logs "$TMP/denied.txt" 403
 out="$(run)"
 [ "$(field usage.primary.isBalance)" = "true" ] || fail "balance window without a baseline"
 [ "$(field usage.primary.displayValue)" = '$30.75' ] || fail "balance amount"
+[ "$(field usage.primary.hasLimit)" = "null" ] || fail "no bar without a baseline"
 [ "$(field credits.remaining)" = "\$30.75 available · last top-up \$50.00 on $(day 2) · auto-recharge off" ] || fail "credits without a baseline"
 
 # 6. Auto-recharge and an overdue invoice reach the credits line.
@@ -159,7 +163,48 @@ out="$(run)"
 [ "$(field usage.secondary)" = "null" ] || fail "billing-only has no usage windows"
 }
 
-# 10. Errors: both refused, a rejected key, a missing key.
+# 10. A top-up day busier than the 30-page ceiling: the baseline stays
+# unknown and the balance shows as an amount.
+defaults
+answer logs2 "$FIX/opencode-console-request-logs-1.json"
+out="$(run)"
+[ "$(grep -c 'request-logs' "$TMP/log")" = "30" ] || fail "request logs stop at 30 pages"
+[ "$(field usage.primary.hasLimit)" = "null" ] || fail "no baseline past the page ceiling"
+[ ! -f "$XDG_CACHE_HOME/AiOverviewControl/opencode-console-baseline.json" ] || fail "unknown baseline cached"
+
+# 11. A top-up 40 days ago (the older purchase dropped) asks the 90-day
+# export; one older than the 90-day export cannot be priced.
+defaults
+jq --arg t "$(day 40)T10:00:00.000Z" 'del(.[2]) | .[0].createdAt = $t' "$TMP/ledger.json" >"$TMP/old.json"
+answer ledger "$TMP/old.json"
+out="$(run)"
+grep -q 'usage/export?range=90d' "$TMP/log" || fail "90d export for a top-up 40 days ago"
+[ "$(field usage.primary.hasLimit)" = "true" ] || fail "baseline from the 90d export"
+defaults
+jq --arg t "$(day 100)T10:00:00.000Z" 'del(.[2]) | .[0].createdAt = $t' "$TMP/ledger.json" >"$TMP/ancient.json"
+answer ledger "$TMP/ancient.json"
+out="$(run)"
+! grep -q 'usage/export?range=[39]0d' "$TMP/log" || fail "export asked for a top-up past 90 days"
+[ "$(field usage.primary.displayValue)" = '$30.75' ] || fail "balance alone past 90 days"
+[ "$(field usage.primary.hasLimit)" = "null" ] || fail "no bar past 90 days"
+
+# 12. A billing-refused key with a usage export that is not ready, rate
+# limited, malformed or failing: the error names the usage answer.
+for case in "429:rate limited" "503:not available yet" "500:returned HTTP 500"; do
+  defaults
+  answer status "$TMP/denied.txt" 403
+  answer usage "$TMP/denied.txt" "${case%%:*}"
+  out="$(run)"
+  [ "$(field error.code)" = "${case%%:*}" ] || fail "${case%%:*} code"
+  jq -e --arg m "${case#*:}" '.[0].error.message | contains($m)' <<<"$out" >/dev/null || fail "${case%%:*} message"
+done
+defaults
+answer status "$TMP/denied.txt"
+answer usage "$TMP/denied.txt"
+out="$(run)"
+jq -e '.[0].error.message | test("unexpected payload")' <<<"$out" >/dev/null || fail "unexpected payload"
+
+# 13. Errors: both refused, a rejected key, a missing key.
 defaults
 answer status "$TMP/denied.txt" 403
 answer usage "$TMP/denied.txt" 403
@@ -173,7 +218,7 @@ out="$(run)"
 out="$(run "")"
 [ "$(field error.code)" = "2" ] || fail "missing key"
 
-# 11. Settings health.
+# 14. Settings health.
 health="$(OPENCODE_CONSOLE_API_KEY=oc_sk_test "$ROOT/providers/get-provider-health" opencode-console)"
 [ "$(jq -r '.[0].status' <<<"$health")" = "ready" ] || fail "health ready"
 health="$(env -u OPENCODE_CONSOLE_API_KEY -u AIOC_VAULT_OPENCODE_CONSOLE "$ROOT/providers/get-provider-health" opencode-console)"

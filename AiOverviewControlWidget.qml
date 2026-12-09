@@ -530,6 +530,8 @@ PluginComponent {
             "tokens/week": ["window.tokens_week", "Tokens / week"],
             "tokens/month": ["window.tokens_month", "Tokens / month"],
             "balance": ["window.balance", "Balance"],
+            "since top-up": ["window.since_topup", "Since top-up"],
+            "credit limit": ["window.credit_limit", "Credit limit"],
             "month to date": ["window.month_to_date", "Month to date"],
             "total used": ["window.total_used", "Total used"],
             "granted credits": ["window.granted_credits", "Granted credits"],

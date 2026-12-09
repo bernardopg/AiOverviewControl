@@ -270,6 +270,8 @@
   "window.tokens_week": "Tokens / Woche",
   "window.tokens_month": "Tokens / Monat",
   "window.balance": "Guthaben",
+  "window.since_topup": "Seit der Aufladung",
+  "window.credit_limit": "Kreditlimit",
   "window.month_to_date": "Monat bis heute",
   "window.total_used": "Insgesamt verbraucht",
   "window.granted_credits": "Gewährtes Guthaben",

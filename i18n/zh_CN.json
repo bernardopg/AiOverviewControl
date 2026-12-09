@@ -270,6 +270,8 @@
   "window.tokens_week": "Tokens / 周",
   "window.tokens_month": "Tokens / 月",
   "window.balance": "余额",
+  "window.since_topup": "自上次充值以来",
+  "window.credit_limit": "信用额度",
   "window.month_to_date": "本月至今",
   "window.total_used": "累计使用",
   "window.granted_credits": "赠送额度",

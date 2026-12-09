@@ -26,6 +26,15 @@ opencode_console_get() {
     "$2" 2>/dev/null || true
 }
 
+# opencode_console_is_export FILE -> true when FILE starts with the usage
+# export header. No pipe into `grep -q`: under pipefail its early exit can
+# fail the pipeline.
+opencode_console_is_export() {
+  local header
+  IFS= read -r header <"$1" 2>/dev/null || [ -n "${header:-}" ] || return 1
+  [[ "$header" == day,*cost_micro_cents* ]]
+}
+
 # opencode_console_usage_rows FILE -> OpenCode-billed export rows as JSON
 # lines {day, model, requests, cost}. Columns after user_name are read from
 # the row end, so a comma in a member or service account name cannot shift
@@ -93,7 +102,7 @@ opencode_console_baseline() {
     elif [ "$age" -lt 90 ]; then range=90d
     else rm -f "$tmp"; return 0; fi
     code="$(opencode_console_get "$key" "$api/v2/usage/export?range=$range" "$tmp")"
-    if [ "$code" != "200" ] || ! head -n 1 "$tmp" | grep -q '^day,.*cost_micro_cents'; then
+    if [ "$code" != "200" ] || ! opencode_console_is_export "$tmp"; then
       rm -f "$tmp"
       return 0
     fi
@@ -144,7 +153,7 @@ fetch_opencode_console_native() {
   fi
   [ -n "$topup" ] || topup="null"
   usage_code="$(opencode_console_get "$key" "$api/v2/usage/export?range=7d" "$tmp/usage.csv")"
-  if [ "$usage_code" = "200" ] && head -n 1 "$tmp/usage.csv" | grep -q '^day,.*cost_micro_cents'; then
+  if [ "$usage_code" = "200" ] && opencode_console_is_export "$tmp/usage.csv"; then
     opencode_console_usage_rows "$tmp/usage.csv" >"$tmp/rows.jsonl"
   else
     usage_code="${usage_code:-0}"
@@ -207,12 +216,17 @@ fetch_opencode_console_native() {
     | ($s.autoRecharge // {}) as $auto
 
     | (if $has_billing and $available != null then
+        # Measured against a cap, the balance keeps its bar and the usage
+        # colours (hasLimit) and the pill shows the amount (isBalance), as
+        # the OpenRouter key balance does; the cap is in the credits line.
         (if $measure != null and $measure > 0 then {
             usedPercent: ([[(1 - $available / $measure) * 100, 0] | max, 100] | min | . * 100 | round / 100),
+            isBalance: true,
+            hasLimit: true,
             windowMinutes: null,
             resetsAt: null,
             resetDescription: (if $invoiced then "Credit limit" else "Since top-up · " + $topup_day end),
-            displayValue: (($available | usd) + " left of " + ($measure | usd))
+            displayValue: ($available | usd)
           } else {
             # Nothing to measure against: the balance alone.
             usedPercent: (if $available <= 0 then 100 else 0 end),
@@ -230,7 +244,7 @@ fetch_opencode_console_native() {
       } else null end) as $today_window
     | (if $has_usage then {
         usedPercent: 0, hasLimit: false, windowMinutes: null, resetsAt: null,
-        resetDescription: "Last 7 days and top models",
+        resetDescription: "Week and top models",
         displayValue: (($rows | total | usd)
           + (if ($top | length) > 0 then " · " + ($top | map(.model + " " + (.cost | usd)) | join(" · ")) else "" end))
       } else null end) as $week_window
