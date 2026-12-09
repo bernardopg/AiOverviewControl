@@ -22,7 +22,7 @@ Every provider maps to exactly one coverage level. The level dictates what the w
 | Level | Meaning | Example providers |
 | --- | --- | --- |
 | **Quota** | Real `usedPercent` + reset window from a protocol/API. | `codex`, `copilot`, `antigravity`, `openrouter`, `zai`, `glm`, `fireworks` (with account ID), `commandcode`, `neuralwatt` (kWh subscription), `gemini` (Gemini CLI with a Code Assist Standard/Enterprise project), `ollama-cloud` (legacy session/weekly plans), `groq` (opt-in `GROQ_QUOTA_MODEL` probe), `opencode` (Zen mode), `xai` (Grok CLI / SuperGrok), `minimax` (Token Plan Subscription Key), `cursor`, `qwencloud` (Token Plan via the QwenCloud CLI) |
-| **Balance** | Remaining prepaid balance / credits in real currency, shown as the amount in the bar pill and card header (`isBalance`), in the neutral colour and without a usage bar unless the amount is measured against a cap (`hasLimit`). | `kimi`, `deepseek`, `xai` (Management API prepaid), `neuralwatt` (prepaid USD), `cline` (credits), `ollama-cloud` (included monthly + purchased credits), `vercel` (AI Gateway credits), `openrouter` (**Key balance** or **Account credits** view) |
+| **Balance** | Remaining prepaid balance / credits in real currency, shown as the amount in the bar pill and card header (`isBalance`), in the neutral colour and without a usage bar unless the amount is measured against a cap (`hasLimit`). | `kimi`, `deepseek`, `xai` (Management API prepaid), `neuralwatt` (prepaid USD), `opencode-console` (prepaid USD against the last top-up), `cline` (credits), `ollama-cloud` (included monthly + purchased credits), `vercel` (AI Gateway credits), `openrouter` (**Key balance** or **Account credits** view) |
 | **Analytics** | Consumption counters (requests/tokens/neurons/cost) with no remaining-quota value, shown as the amount in the neutral colour and without a usage bar (`hasLimit: false`). | `cloudflare` (GraphQL), `9router`, `claude` (local), `pi` (local), `ori` (local), `hermes` (local), `opencode` (local, default), `codex` (local, alongside its quota), `anthropic` and `openai` (Admin API month-to-date spend; a percentage only against an optional monthly budget) |
 | **Auth / configured** | Validates credentials with a read-only endpoint when possible; otherwise reports only that a credential is configured and states the limitation. No usage numbers. | `gemini` (API key only), `mistral`, `nvidia` (NGC key verification), `qwen`, `byteplus`, `groq` (without `GROQ_QUOTA_MODEL`), `cohere`, `replicate`, `together`, `minimax` (PAYG `sk-api-` key), `kilo`, `ai21` |
 | **Local runtime** | Local process / installed models. | `ollama`, `vertexai` (gcloud) |
@@ -176,6 +176,17 @@ The matrix below summarises the **authentication/billing surface** for every sup
 <td><code>NEURALWATT_API_KEY</code></td>
 <td><a href="https://portal.neuralwatt.com">portal.neuralwatt.com</a></td>
 <td><a href="https://docs.neuralwatt.com/api/quota">docs.neuralwatt.com</a></td>
+</tr>
+<tr>
+<td><code>opencode-console</code></td>
+<td>Balance</td>
+<td>⚠️ <code>/console/api/billing/drawer/status</code> + <code>/billing/ledger</code> (undocumented; owner or admin personal key)</td>
+<td>✅ today, last 7 days, top models (<code>/console/api/v2/usage/export</code>)</td>
+<td>❌ pay-as-you-go</td>
+<td>✅ prepaid USD balance against the balance right after the last top-up</td>
+<td><code>OPENCODE_CONSOLE_API_KEY</code></td>
+<td><a href="https://opencode.ai/console">opencode.ai/console</a></td>
+<td><a href="https://opencode.ai/docs/console/api/usage-export">opencode.ai/docs</a></td>
 </tr>
 <tr>
 <td><code>anthropic</code></td>
@@ -754,6 +765,19 @@ Detailed adapter notes for the providers whose API needs more than the matrix ab
 | **Not shown** | `GET /v1/usage/energy` (daily energy and carbon) — the card has no daily chart for this provider. |
 | **Dashboard** | [portal.neuralwatt.com](https://portal.neuralwatt.com). |
 | **Adapter** | `fetch_neuralwatt_native` — one `/v1/quota` call per refresh. |
+
+### OpenCode Console
+
+| | |
+| --- | --- |
+| **What it is** | OpenCode Console (formerly OpenCode Zen) pay-as-you-go: prepaid credits that cover a whole workspace. OpenCode Go, the subscription with 5h/weekly/monthly limits, is the `opencode` card. |
+| **Env var** | `OPENCODE_CONSOLE_API_KEY` (`oc_sk_…`), or `AIOC_VAULT_OPENCODE_CONSOLE` for a keyring entry. For the balance, use an owner's or admin's **personal** API key (Account › Personal API keys) with **Read only**, or Restricted with **Billing › Read** and **Usage › Read**. Service account keys get `403` from the billing routes even with Read only; with one the card shows the usage readings only. |
+| **Balance** | `GET https://opencode.ai/console/api/billing/drawer/status` (`billing.availableMicroCents`, `creditLimitMicroCents`, `autoRecharge`, `overdue`) and `GET /console/api/billing/ledger` (the last `credit_purchase` entry is the last top-up: the credit added, without the card fee, and its time). These are the routes the Console's own Billing pages read; they are **not in the API docs** and may change. Money is in micro-cents (1 USD = 10⁸). |
+| **Baseline** | The 100% mark is the balance right after the last top-up, so credits left from before it count: the balance now plus the spend since the top-up. The rest of the top-up's UTC day is priced request by request from `GET /console/api/request-logs` (`since`/`until`, `outcome=succeeded`, 100 per page, `cost` in dollars; at most 30 pages), and the whole days after it from the usage export. Once the top-up day is over the result is final and is cached in `opencode-console-baseline.json` under the plugin cache, keyed by the ledger entry. When it cannot be priced (logs refused, more than 3,000 requests that day, a top-up older than the 90-day export) the card shows the balance as an amount. |
+| **Usage** | `GET https://opencode.ai/console/api/v2/usage/export?range=7d` (documented CSV, one row per UTC day, member, provider and model). Only rows served by `opencode` count; your own providers bill you directly. |
+| **Card** | Primary: the balance against the post-top-up baseline (`$left left of $baseline`), or against the credit limit for an invoiced workspace. Then today's spend and requests, then the last 7 days with the top three models. The **Credits & limit resets** panel shows the balance; the credits line adds the baseline, the top-up it came from, its date and the auto-recharge rule. |
+| **Dashboard** | [opencode.ai/console](https://opencode.ai/console) → Settings › Billing. |
+| **Adapter** | `fetch_opencode_console_native` — three calls per refresh (status, ledger, export); the ledger only when the status call succeeds, and the request logs only while a top-up's baseline is not final yet. |
 
 ### Ollama Cloud
 

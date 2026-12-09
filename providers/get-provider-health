@@ -278,6 +278,7 @@ status_for() {
     ollama) has_cmd ollama || { status="missing"; detail="ollama CLI"; } ;;
     nvidia|nim) has_any_env NVIDIA_API_KEY || { status="missing"; detail="NVIDIA_API_KEY"; } ;;
     neuralwatt) has_any_env NEURALWATT_API_KEY || { status="missing"; detail="NEURALWATT_API_KEY"; } ;;
+    opencode-console) has_any_env OPENCODE_CONSOLE_API_KEY || has_vault opencode-console || { status="missing"; detail="OPENCODE_CONSOLE_API_KEY or a keyring entry"; } ;;
     ollama-cloud) has_any_env OLLAMA_API_KEY || { status="missing"; detail="OLLAMA_API_KEY"; } ;;
     anthropic|anthropic-api) has_any_env ANTHROPIC_ADMIN_KEY ANTHROPIC_ADMIN_API_KEY || { status="missing"; detail="ANTHROPIC_ADMIN_KEY (Admin API key)"; } ;;
     openai|openai-api) has_any_env OPENAI_ADMIN_KEY || { status="missing"; detail="OPENAI_ADMIN_KEY (Admin API key)"; } ;;

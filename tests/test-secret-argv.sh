@@ -34,6 +34,7 @@ declare -A vars=(
   [cohere]=COHERE_API_KEY [deepseek]=DEEPSEEK_API_KEY [fireworks]=FIREWORKS_API_KEY [gemini]=GEMINI_API_KEY
   [glm]=GLM_API_KEY [groq]=GROQ_API_KEY [kilo]=KILO_API_KEY [kimi]=MOONSHOT_API_KEY
   [minimax]=MINIMAX_API_KEY [mistral]=MISTRAL_API_KEY [neuralwatt]=NEURALWATT_API_KEY
+  [opencode-console]=OPENCODE_CONSOLE_API_KEY
   [openrouter]=OPENROUTER_API_KEY [qwen]=DASHSCOPE_API_KEY [replicate]=REPLICATE_API_TOKEN
   [together]=TOGETHER_API_KEY [zai]=ZAI_API_KEY [commandcode]=COMMAND_CODE_API_KEY [kimi-code]=KIMI_CODING_API_KEY
 )

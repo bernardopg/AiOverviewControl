@@ -353,6 +353,7 @@ PluginSettings {
         { id:"perplexity", name:"Perplexity", icon:"auto_awesome", mode:"informational", requirement:"none", envVar:"", note:"No public read-only quota API" },
         { id:"cline", name:"Cline", icon:"code_blocks", mode:"telemetry", requirement:"API key or Cline CLI login", envVar:"CLINE_API_KEY", note:"Cline credit balance (personal or active organization), today's requests and tokens including free models, and ClinePass plan; uses CLINE_API_KEY or a valid Cline CLI sign-in" },
         { id:"opencode", name:"OpenCode Go", icon:"open_in_new", mode:"telemetry", requirement:"API key or CLI login", envVar:"OPENCODE_API_KEY", note:"Uses OPENCODE_API_KEY or the credential saved by `opencode auth login` to ~/.local/share/opencode/auth.json. Reads OpenCode Zen's /zen/go/v1/usage for live 5h/weekly/monthly quota; shows when balance fallback is enabled; falls back to /zen/go/v1/models on failure." },
+        { id:"opencode-console", name:"OpenCode Console", icon:"account_balance_wallet", mode:"telemetry", requirement:"Owner or admin personal API key", envVar:"OPENCODE_CONSOLE_API_KEY", note:"Pay-as-you-go balance against the last top-up, with auto-recharge, from the Console Billing API; today's spend and the week's top models from the usage export" },
         { id:"kiro", name:"Kiro", icon:"tune", mode:"informational", requirement:"none", envVar:"", note:"Subscription-only IDE; no public API" },
         { id:"warp", name:"Warp", icon:"speed", mode:"informational", requirement:"none", envVar:"", note:"No public read-only quota API" },
         { id:"amp", name:"Amp", icon:"bolt", mode:"informational", requirement:"none", envVar:"", note:"No public read-only quota API" }
@@ -822,7 +823,7 @@ PluginSettings {
     readonly property var previewSamples: ({
         codex: [42, 18], claude: [67, 81], copilot: [23], openrouter: [35], antigravity: [12, 55],
         gemini: [8], "kimi-code": [51, 30], zai: [74, 20], glm: [74, 20], minimax: [28, 61],
-        cursor: [58], grokbot: [46], opencode: [33, 12, 9], commandcode: [19, 40], xai: [27]
+        cursor: [58], grokbot: [46], opencode: [33, 12, 9], "opencode-console": [35], commandcode: [19, 40], xai: [27]
     })
     readonly property var previewBalances: ({ deepseek: "¥9.34", kimi: "¥42.00", vercel: "$95.50", cline: "$13.74" })
     readonly property var previewReadings: ({ pi: "$0.84", ori: "$1.27", hermes: "$0.52", opencode: "$2.10" })

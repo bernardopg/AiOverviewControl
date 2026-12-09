@@ -702,6 +702,9 @@ jobs:
       - name: Integration test — Neuralwatt kWh allowance, balance and key limit
         run: tests/test-neuralwatt.sh
 
+      - name: Integration test — OpenCode Console balance from the usage export
+        run: tests/test-opencode-console.sh
+
       - name: Integration test — Ollama Cloud, Anthropic API, OpenAI API and Vercel AI Gateway spend
         run: tests/test-spend-providers.sh
 

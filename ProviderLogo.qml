@@ -32,7 +32,8 @@ Item {
             "grok-bot": "grokbot",
             "anthropic-api": "anthropic",
             "openai-api": "openai",
-            "ai-gateway": "vercel"
+            "ai-gateway": "vercel",
+            "opencode-console": "opencode"
         };
         const normalized = String(providerId || "").trim().toLowerCase();
         if (/^claude-[a-z0-9][a-z0-9_-]{0,55}$/.test(normalized)) return "claude";

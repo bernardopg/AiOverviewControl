@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Providers
+- New **OpenCode Console** card (`opencode-console`) for the pay-as-you-go balance of an OpenCode Console (formerly Zen) workspace. The main bar measures the balance against what it was right after the last top-up, so credits left from before the top-up count; the popout adds the auto-recharge rule, today's spend, the last 7 days and the week's top models. The balance comes from the routes the Console's Billing pages read, so it needs an owner's or admin's personal API key; a service account key shows the usage readings only. The key comes from `OPENCODE_CONSOLE_API_KEY` or a keyring entry (`AIOC_VAULT_OPENCODE_CONSOLE`).
+
 ### Project
 - Bump `github/codeql-action/upload-sarif` to v4.39.5 in the Scorecard workflow.
 
