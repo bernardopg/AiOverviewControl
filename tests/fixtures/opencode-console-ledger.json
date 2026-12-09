@@ -1,0 +1,4 @@
+[{"id":"billing_ledger_entry_03","orgId":"wrk_01JTEST","entryType":"credit_purchase","amountMicroCents":"5000000000","sourceId":"pi_test_3","createdAt":"{{D2}}T10:00:00.000Z"},
+ {"id":"billing_ledger_entry_02","orgId":"wrk_01JTEST","entryType":"prepaid_overshoot_credit","amountMicroCents":"82469305","sourceId":"pi_test_2","createdAt":"{{D10}}T14:18:04.000Z"},
+ {"id":"billing_ledger_entry_01","orgId":"wrk_01JTEST","entryType":"credit_purchase","amountMicroCents":"2000000000","sourceId":"pi_test_2","createdAt":"{{D10}}T14:18:03.000Z"},
+ {"id":"billing_ledger_entry_00","orgId":"wrk_01JTEST","entryType":"migration_opening_balance","amountMicroCents":"-82469305","sourceId":"legacy","createdAt":"2026-09-18T05:18:18.000Z"}]

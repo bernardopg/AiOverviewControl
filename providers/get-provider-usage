@@ -150,6 +150,8 @@ source "$SCRIPT_DIR/native/ollama.bash"
 source "$SCRIPT_DIR/native/nvidia.bash"
 # shellcheck source=providers/native/neuralwatt.bash
 source "$SCRIPT_DIR/native/neuralwatt.bash"
+# shellcheck source=providers/native/opencode-console.bash
+source "$SCRIPT_DIR/native/opencode-console.bash"
 # shellcheck source=providers/native/ollama-cloud.bash
 source "$SCRIPT_DIR/native/ollama-cloud.bash"
 # shellcheck source=providers/native/anthropic.bash
@@ -1337,6 +1339,9 @@ fetch_provider() {
       ;;
     neuralwatt)
       fetch_neuralwatt_native
+      ;;
+    opencode-console)
+      fetch_opencode_console_native
       ;;
     ollama-cloud)
       fetch_ollama_cloud_native

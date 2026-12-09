@@ -1,0 +1,4 @@
+{"items":[{"id":"r3","startedAt":1,"outcome":"succeeded","category":"inference","provider":"opencode","model":"gpt-6.2-sol","cost":1.0},
+ {"id":"r2","startedAt":1,"outcome":"succeeded","category":"inference","provider":"anthropic","model":"claude-sonnet-5-5","cost":5.0},
+ {"id":"r1","startedAt":1,"outcome":"succeeded","category":"inference","provider":"opencode","model":"gpt-6.2-sol","cost":0.5}],
+ "nextCursor":"{\"v\":2,\"after\":{\"id\":\"r1\"}}","until":2,"retentionDays":30}

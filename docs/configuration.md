@@ -217,6 +217,7 @@ AIOC_VAULT_OPENROUTER_MANAGEMENT="service openrouter username management"
 AIOC_VAULT_ZAI="service zai username quota"
 AIOC_VAULT_GLM="service glm username quota"
 AIOC_VAULT_OPENCODE="service opencode username quota"
+AIOC_VAULT_OPENCODE_CONSOLE="service opencode username console"
 ```
 
 Store the key under the same attributes first, for example:
@@ -246,6 +247,7 @@ The settings health check describes whether the plugin can run an adapter in the
 | OpenRouter | `OPENROUTER_API_KEY`, or `AIOC_VAULT_OPENROUTER` for a keyring entry. Optional `OPENROUTER_MANAGEMENT_KEY` (or `AIOC_VAULT_OPENROUTER_MANAGEMENT`): asks the account balance and the 30-day per-model rollup, which ordinary keys may not read; it is never used for inference or the key check |
 | Ori | none; reads `~/.ori/global/.ori/logs/sessions/*/metadata.json` and `~/.ori/config.json` (sign-in method only) |
 | OpenCode | `OPENCODE_API_KEY`, or `AIOC_VAULT_OPENCODE` for a keyring entry; otherwise the CLI's `~/.local/share/opencode/auth.json` |
+| OpenCode Console | `OPENCODE_CONSOLE_API_KEY`, or `AIOC_VAULT_OPENCODE_CONSOLE` for a keyring entry. The balance needs an owner's or admin's personal API key with Billing › Read and Usage › Read; a service account key shows usage only |
 | DeepSeek | `DEEPSEEK_API_KEY` |
 | Kimi | Balance: `MOONSHOT_API_KEY` or `KIMI_API_KEY` (optional `MOONSHOT_API_BASE`). Kimi Code subscription quota: `KIMI_CODING_API_KEY` (or a `sk-kimi-` prefixed `KIMI_API_KEY`; optional `KIMI_CODE_BASE_URL`; legacy `KIMI_BASE_URL` also accepted) |
 | MiniMax | `MINIMAX_TOKEN_PLAN_KEY` (Token Plan Subscription Key, `sk-cp-...`) — backward-compatible: a `sk-cp-` value in `MINIMAX_API_KEY` is also recognised. PAYG `sk-api-` keys stay on `MINIMAX_API_KEY` and surface auth-only; set both to keep an auth-only card when the Token Plan endpoint is unreachable. Optional `MINIMAX_API_BASE` retargets both read-only endpoints at a gateway or mirror. |

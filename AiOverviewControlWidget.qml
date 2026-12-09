@@ -179,7 +179,7 @@ PluginComponent {
     // Hosted model providers first; the trailing group collects local and
     // non-provider tooling (self-hosted inference, gateways/routers, agent
     // harness analytics) so the picker keeps them visually separated.
-    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
+    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "opencode-console", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
 
     readonly property var selectedProviders: {
         const parts = providerSelection.split(",");
@@ -530,6 +530,8 @@ PluginComponent {
             "tokens/week": ["window.tokens_week", "Tokens / week"],
             "tokens/month": ["window.tokens_month", "Tokens / month"],
             "balance": ["window.balance", "Balance"],
+            "since top-up": ["window.since_topup", "Since top-up"],
+            "credit limit": ["window.credit_limit", "Credit limit"],
             "month to date": ["window.month_to_date", "Month to date"],
             "total used": ["window.total_used", "Total used"],
             "granted credits": ["window.granted_credits", "Granted credits"],
@@ -687,6 +689,7 @@ PluginComponent {
             vercel: "Vercel AI Gateway",
             "ollama-cloud": "Ollama Cloud",
             opencode: "OpenCode Go",
+            "opencode-console": "OpenCode Console",
             kilo: "Kilo",
             kiro: "Kiro",
             amp: "Amp",
@@ -1160,7 +1163,7 @@ PluginComponent {
             return Theme.success;
         if (providerId === "commandcode" || providerId === "cmd" || providerId === "cmdcode")
             return Theme.primary;
-        if (providerId === "opencode")
+        if (providerId === "opencode" || providerId === "opencode-console")
             return Theme.secondary;
         if (providerId === "qwen" || providerId === "dashscope" || providerId === "alibaba" || providerId === "qwencloud" || providerId === "qwen-cloud")
             return Theme.warning;
@@ -1837,6 +1840,7 @@ PluginComponent {
             vercel: "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway",
             "ollama-cloud": "https://ollama.com/settings",
             opencode: "https://opencode.ai",
+            "opencode-console": "https://opencode.ai/console",
             kilo: "https://app.kilo.ai/credits",
             kiro: "https://app.kiro.dev/settings/account",
             warp: "https://app.warp.dev",
