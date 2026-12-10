@@ -3748,7 +3748,7 @@ PopoutComponent {
                 }
 
                 StyledRect {
-                    visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null)
+                    visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null) || (card.provider.provider === "omp" && root.ompStats !== null)
                     width: parent.width
                     radius: Theme.cornerRadius + 2
                     color: Theme.withAlpha(Theme.success, 0.08)
@@ -3762,7 +3762,7 @@ PopoutComponent {
                         anchors.margins: Theme.spacingL
                         spacing: Theme.spacingL
 
-                        readonly property var stats: (card.provider.provider === "codex" ? root.codexStats : card.provider.provider === "opencode" ? root.opencodeStats : root.piStats) || ({})
+                        readonly property var stats: (card.provider.provider === "codex" ? root.codexStats : card.provider.provider === "opencode" ? root.opencodeStats : card.provider.provider === "omp" ? root.ompStats : root.piStats) || ({})
                         readonly property var piToday: stats.today || ({})
                         readonly property var piWeek: stats.week || ({})
                         readonly property var piMonth: stats.month || ({})

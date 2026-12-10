@@ -33,7 +33,8 @@ Item {
             "anthropic-api": "anthropic",
             "openai-api": "openai",
             "ai-gateway": "vercel",
-            "opencode-console": "opencode"
+            "opencode-console": "opencode",
+            "oh-my-pi": "omp"
         };
         const normalized = String(providerId || "").trim().toLowerCase();
         if (/^claude-[a-z0-9][a-z0-9_-]{0,55}$/.test(normalized)) return "claude";
@@ -43,7 +44,7 @@ Item {
     }
     readonly property string defaultIcon: {
         const icons = {
-            codex: "data_object", claude: "psychology", copilot: "hub", pi: "smart_toy",
+            codex: "data_object", claude: "psychology", copilot: "hub", pi: "smart_toy", omp: "smart_toy",
             hermes: "hub", antigravity: "rocket_launch", gemini: "auto_awesome", openrouter: "route",
             ori: "route", "9router": "share", deepseek: "tsunami", kimi: "dark_mode", mistral: "air",
             glm: "bubble_chart", minimax: "grid_view", qwen: "cloud", qwencloud: "cloud", nvidia: "memory",

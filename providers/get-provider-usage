@@ -112,6 +112,8 @@ source "$SCRIPT_DIR/claude-profile-common"
 source "$SCRIPT_DIR/antigravity-account-common"
 # shellcheck source=providers/native/pi.bash
 source "$SCRIPT_DIR/native/pi.bash"
+# shellcheck source=providers/native/omp.bash
+source "$SCRIPT_DIR/native/omp.bash"
 # shellcheck source=providers/native/hermes.bash
 source "$SCRIPT_DIR/native/hermes.bash"
 # shellcheck source=providers/native/gemini.bash
@@ -1288,6 +1290,9 @@ fetch_provider() {
       ;;
     pi)
       fetch_pi_native
+      ;;
+    omp|oh-my-pi)
+      fetch_omp_native
       ;;
     hermes)
       fetch_hermes_native

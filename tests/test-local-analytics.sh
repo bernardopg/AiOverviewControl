@@ -163,4 +163,88 @@ sqlite3 "$TMP/opencode-empty/opencode.db" "CREATE TABLE unrelated(id TEXT);"
 OPENCODE_DATA_DIR="$TMP/opencode-empty" bash "$ROOT/providers/get-provider-usage" opencode \
   | check '.[0].source == "opencode-local" and (.[0].error.message | contains("could not be read"))' 'OpenCode unreadable database card'
 
+# oh-my-pi (omp): a pi fork with its own store. Each call counts on its own
+# day; subagent transcripts in a session's artifacts directory count toward
+# that session; `local/` artifact copies, user turns and malformed lines never
+# count; model_usage side calls do. A zero cost for real tokens is unknown.
+export AIOC_NO_LITELLM=1
+cache="$XDG_CACHE_HOME/AiOverviewControl"
+OMP_SESSIONS="$HOME/.omp/agent/sessions/-work-proj"
+now_ts="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+yesterday_ts="$(date -u -d '-1 day' +%Y-%m-%dT%H:%M:%S.000Z)"
+stem="$(date -u +%Y-%m-%dT%H-%M-%S-000Z)_019c625b-b900-7000-8000-000000000001"
+bash "$ROOT/providers/get-provider-usage" omp \
+  | check '.[0].source == "omp-local" and (.[0].error.message | contains("not found"))' 'omp missing sessions directory card'
+mkdir -p "$OMP_SESSIONS/$stem/local"
+{
+  printf '%-255s\n' '{"type":"title","title":"fixture"}'
+  jq -cn --arg now "$now_ts" --arg yesterday "$yesterday_ts" '
+    {type:"session",version:3,id:"s",timestamp:$yesterday,cwd:"/work/proj"},
+    {type:"message",id:"a1",timestamp:$yesterday,message:{role:"assistant",provider:"anthropic",model:"claude-sonnet-4-5",
+      usage:{input:400,output:100,cacheRead:500,cacheWrite:0,totalTokens:1000,cost:{total:0.5}}}},
+    {type:"message",id:"a2",timestamp:$now,message:{role:"assistant",provider:"anthropic",model:"claude-sonnet-4-5",
+      usage:{input:100,output:20,cacheRead:50,cacheWrite:10,totalTokens:180,reasoningTokens:7,cost:{total:0.01}}}},
+    {type:"model_usage",id:"m1",timestamp:$now,purpose:"title",provider:"openai",model:"gpt-mini",
+      usage:{input:10,output:5,cacheRead:0,cacheWrite:0,totalTokens:15,cost:{total:0}}},
+    {type:"message",id:"u1",timestamp:$now,message:{role:"user",usage:{totalTokens:9999}}},
+    {type:"message",id:"x1",message:"not an object"},
+    {type:"message",id:"x2",timestamp:$now,message:{role:"assistant",provider:"anthropic",model:"claude-sonnet-4-5",usage:{orchestration:3,input:"bad"}}}'
+  printf 'not-json\n{"type":"message","truncated":\n'
+} >"$OMP_SESSIONS/$stem.jsonl"
+jq -cn --arg now "$now_ts" '
+  {type:"session",cwd:"/work/proj"},
+  {type:"message",id:"s1",timestamp:$now,message:{role:"assistant",provider:"anthropic",model:"claude-haiku-4-5",
+    usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{total:0.001}}}}' >"$OMP_SESSIONS/$stem/task-1.jsonl"
+cp "$OMP_SESSIONS/$stem/task-1.jsonl" "$OMP_SESSIONS/$stem/local/copy.jsonl"
+result="$(bash "$ROOT/providers/get-local-analytics" omp)"
+printf '%s' "$result" | check '.today.tokens == 197 and .today.calls == 3 and .today.sessions == 1 and .today.cost == null
+  and .today.input == 111 and .today.output == 26 and .today.cacheRead == 50 and .today.reasoning == 7' \
+  'omp today counts messages, side calls and subagents once'
+printf '%s' "$result" | check '.week.tokens == 1197 and .days[5].tokens == 1000 and .days[5].cost == 0.5 and .days[6].tokens == 197' \
+  'omp buckets each call by its own day'
+printf '%s' "$result" | check '(.topModels | map({(.model): .cost}) | add) == {"anthropic/claude-sonnet-4-5": 0.51, "openai/gpt-mini": null, "anthropic/claude-haiku-4-5": 0.001}
+  and .topProjects[0].cwd == "/work/proj" and .topProjects[0].tokens == 1197' 'omp model costs and project attribution'
+[ -f "$cache/local-analytics-omp-cache.json" ] || fail 'omp analytics cache written'
+# shellcheck disable=SC2016 # "$0.01" is literal output, not an expansion
+bash "$ROOT/providers/get-provider-usage" omp \
+  | check '.[0].provider == "omp" and .[0].source == "omp-local" and .[0].error == null and .[0].usage.primary.hasLimit == false
+    and .[0].usage.primary.displayValue == "197 tok" and .[0].usage.secondary.displayValue == "1.2K tok"' 'omp card shows tokens alone when a cost is unknown'
+bash "$ROOT/providers/get-provider-usage" oh-my-pi | check '.[0].provider == "omp"' 'omp alias routes'
+bash "$ROOT/providers/get-provider-health" omp \
+  | check '.[0].status == "ready" and .[0].evidence.kind == "local" and .[0].evidence.label == "~/.omp/agent/sessions"' 'omp health evidence'
+# With a list price, the zero-cost side call is priced bucket by bucket and the
+# totals become known.
+jq -n --arg today "$(date +%Y-%m-%d)" '{updated: $today, models: {"gpt-mini": [0.001, 0.002, 0.0001, 0.0002]}}' \
+  >"$cache/litellm-prices.json"
+rm -f "$cache/local-analytics-omp-cache.json"
+bash "$ROOT/providers/get-local-analytics" omp \
+  | check '(.today.cost * 1000 | round) == 31 and (.topModels | any(.model == "openai/gpt-mini" and .cost == 0.02))' 'omp list-price cost'
+# Named profiles add their sessions; $XDG_DATA_HOME/omp replaces ~/.omp/agent
+# once it exists, as in omp itself.
+mkdir -p "$HOME/.omp/profiles/work/agent/sessions/-p"
+jq -cn --arg now "$now_ts" '{type:"session",cwd:"/p"},
+  {type:"message",id:"p1",timestamp:$now,message:{role:"assistant",provider:"openai",model:"gpt-mini",usage:{input:1,output:2,totalTokens:3,cost:{total:0.003}}}}' \
+  >"$HOME/.omp/profiles/work/agent/sessions/-p/2026-01-01T00-00-00-000Z_p.jsonl"
+rm -f "$cache/local-analytics-omp-cache.json"
+bash "$ROOT/providers/get-local-analytics" omp | check '.today.tokens == 200 and .today.sessions == 2' 'omp named profiles'
+mkdir -p "$XDG_DATA_HOME/omp/sessions/-x"
+jq -cn --arg now "$now_ts" '{type:"session",cwd:"/x"},
+  {type:"message",id:"x1",timestamp:$now,message:{role:"assistant",provider:"openai",model:"gpt-mini",usage:{input:4,output:1,totalTokens:5,cost:{total:0.004}}}}' \
+  >"$XDG_DATA_HOME/omp/sessions/-x/2026-01-01T00-00-00-000Z_x.jsonl"
+bash "$ROOT/providers/get-local-analytics" omp | check '.today.tokens == 8 and .topProjects[0].cwd == "/x"' 'omp XDG data directory wins and is not served from the old cache'
+mv "$HOME/.omp/agent" "$HOME/.omp/agent.off"
+bash "$ROOT/providers/get-provider-health" omp \
+  | check '.[0].status == "ready" and .[0].evidence.label == ($ENV.XDG_DATA_HOME + "/omp/sessions" | sub("^" + $ENV.HOME; "~"))' 'omp health finds the XDG data directory'
+mv "$HOME/.omp/agent.off" "$HOME/.omp/agent"
+# A snapshot that failed to aggregate is an error card, not empty telemetry.
+jq -cn --arg source "$XDG_DATA_HOME/omp/sessions" '{cached_at:(now | floor), source:$source, data:{error:"boom"}}' \
+  >"$cache/local-analytics-omp-cache.json"
+bash "$ROOT/providers/get-provider-usage" omp \
+  | check '.[0].source == "omp-local" and (.[0].error.message | contains("could not be read"))' 'omp unreadable transcripts card'
+rm -rf "$XDG_DATA_HOME/omp" "$HOME/.omp" "$cache/litellm-prices.json" "$cache/local-analytics-omp-cache.json"
+bash "$ROOT/providers/get-local-analytics" omp \
+  | check '.error == "oh-my-pi local sessions not found"' 'omp missing source is not served from cache'
+bash "$ROOT/providers/get-provider-health" omp | check '.[0].status == "missing" or .[0].evidence.kind == "cli"' 'omp health without sessions'
+unset AIOC_NO_LITELLM
+
 echo 'OK: local harness analytics and cost semantics'

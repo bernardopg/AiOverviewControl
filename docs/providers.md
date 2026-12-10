@@ -23,7 +23,7 @@ Every provider maps to exactly one coverage level. The level dictates what the w
 | --- | --- | --- |
 | **Quota** | Real `usedPercent` + reset window from a protocol/API. | `codex`, `copilot`, `antigravity`, `openrouter`, `zai`, `glm`, `fireworks` (with account ID), `commandcode`, `neuralwatt` (kWh subscription), `gemini` (Gemini CLI with a Code Assist Standard/Enterprise project), `ollama-cloud` (legacy session/weekly plans), `groq` (opt-in `GROQ_QUOTA_MODEL` probe), `opencode` (Zen mode), `xai` (Grok CLI / SuperGrok), `minimax` (Token Plan Subscription Key), `cursor`, `qwencloud` (Token Plan via the QwenCloud CLI) |
 | **Balance** | Remaining prepaid balance / credits in real currency, shown as the amount in the bar pill and card header (`isBalance`), in the neutral colour and without a usage bar unless the amount is measured against a cap (`hasLimit`). | `kimi`, `deepseek`, `xai` (Management API prepaid), `neuralwatt` (prepaid USD), `opencode-console` (prepaid USD against the last top-up), `cline` (credits), `ollama-cloud` (included monthly + purchased credits), `vercel` (AI Gateway credits), `openrouter` (**Key balance** or **Account credits** view) |
-| **Analytics** | Consumption counters (requests/tokens/neurons/cost) with no remaining-quota value, shown as the amount in the neutral colour and without a usage bar (`hasLimit: false`). | `cloudflare` (GraphQL), `9router`, `claude` (local), `pi` (local), `ori` (local), `hermes` (local), `opencode` (local, default), `codex` (local, alongside its quota), `anthropic` and `openai` (Admin API month-to-date spend; a percentage only against an optional monthly budget) |
+| **Analytics** | Consumption counters (requests/tokens/neurons/cost) with no remaining-quota value, shown as the amount in the neutral colour and without a usage bar (`hasLimit: false`). | `cloudflare` (GraphQL), `9router`, `claude` (local), `pi` (local), `omp` (local), `ori` (local), `hermes` (local), `opencode` (local, default), `codex` (local, alongside its quota), `anthropic` and `openai` (Admin API month-to-date spend; a percentage only against an optional monthly budget) |
 | **Auth / configured** | Validates credentials with a read-only endpoint when possible; otherwise reports only that a credential is configured and states the limitation. No usage numbers. | `gemini` (API key only), `mistral`, `nvidia` (NGC key verification), `qwen`, `byteplus`, `groq` (without `GROQ_QUOTA_MODEL`), `cohere`, `replicate`, `together`, `minimax` (PAYG `sk-api-` key), `kilo`, `ai21` |
 | **Local runtime** | Local process / installed models. | `ollama`, `vertexai` (gcloud) |
 | **Informational** | No public read-only API at all; the card just links to the dashboard. | `perplexity`, `kiro`, `warp`, `amp` |
@@ -37,7 +37,7 @@ color:
 | Kind | Providers | Meaning |
 | --- | --- | --- |
 | `provider` | everything else (default) | Standard API/account provider. |
-| `agent` | `pi`, `ori` | Local coding-agent harness; telemetry only, no account quota. |
+| `agent` | `pi`, `omp`, `ori` | Local coding-agent harness; telemetry only, no account quota. |
 | `agent,provider` | `hermes` | Dual nature: agent harness **and** provider front; the card renders as "Agent · Provider". |
 | `gateway` | `9router` | Router that aggregates other providers behind one endpoint. |
 | `local` | `ollama` | Local runtime, no cloud account. |
@@ -344,6 +344,17 @@ The matrix below summarises the **authentication/billing surface** for every sup
 <td>local store</td>
 </tr>
 <tr>
+<td><code>omp</code></td>
+<td>Local analytics</td>
+<td>local JSONL session logs</td>
+<td>✅ local cost/tokens, subagents included — no quota API</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>local store</td>
+</tr>
+<tr>
 <td><code>ori</code></td>
 <td>Local analytics</td>
 <td>local session metadata (<code>~/.ori/global/.ori/logs/sessions</code>)</td>
@@ -618,6 +629,7 @@ upstream OpenRouter API quota. With the variable set, the real
 | `anthropic` | `anthropic-api` |
 | `openai` | `openai-api` |
 | `vercel` | `ai-gateway` |
+| `omp` | `oh-my-pi` |
 
 ## Provider reference
 
@@ -1010,6 +1022,20 @@ telemetry panel built from `~/.codex/sessions/**/*.jsonl` (and
 | **Bucketing** | Rows are bucketed by the event's own local calendar day (via `TZ`), unlike pi/Hermes which bucket a whole session to its start day. |
 | **Adapter** | `providers/get-local-analytics codex`, cached 120s. |
 
+### oh-my-pi (omp)
+
+[oh-my-pi](https://omp.sh) (`omp`) is a fork of pi with its own session store.
+Like pi it has no quota API, so its card is local telemetry only.
+
+| | |
+| --- | --- |
+| **Source** | `~/.omp/agent/sessions/<project>/<time>_<id>.jsonl`, or `$XDG_DATA_HOME/omp/sessions` once `omp config init-xdg` has moved the data there (omp uses that directory whenever it exists). Named profiles (`~/.omp/profiles/<name>/agent/sessions`) are scanned too, so the card totals every profile. Subagent and advisor transcripts in a session's artifacts directory (`<project>/<time>_<id>/<agent>.jsonl`) count toward their parent session; each records only its own calls. `local/` artifact checkouts, `node_modules` and `omp gc --compress` scratch copies are skipped, and no symbolic link below the sessions directory is followed. Files changed in the last 32 days are read. |
+| **Fields read** | The `cwd` of each transcript's `session` header; `usage` (`input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens`, `reasoningTokens`, `cost.total`), `provider`, `model` and `timestamp` of assistant `message` entries and of `model_usage` entries (title generation, compaction, memory and other side calls). Never prompt or response content, and no network request beyond the shared price table. |
+| **Cost** | omp prices each call from its own model catalog. A recorded cost of zero for real tokens is an unpriced or custom model, not proof of free use, so it is priced at the model's LiteLLM list price (the table Codex and Hermes use; `AIOC_NO_LITELLM=1` keeps the last snapshot), bucket by bucket. A model with no list price stays unknown (`—`), and a window containing one reports `—`. |
+| **Bucketing** | Each call is bucketed by its own local calendar day (via `TZ`), so a session spanning midnight is split, unlike pi. |
+| **Card** | Today and week in the bar pill; the expanded card adds the month, input, output, cache-read and reasoning tokens, usage events, sessions, a seven-day chart, top models and top projects. Readiness: the sessions directory or the `omp` command. |
+| **Adapter** | `fetch_omp_native` + `providers/get-local-analytics omp`, cached 120s. All transcripts are read in one `jq` pass; a malformed or truncated line is skipped. |
+
 ### Codex backend launch discipline
 
 Every `codex app-server` startup runs a marketplace refresh round; when an
@@ -1059,13 +1085,14 @@ Beyond the per-provider adapters, `providers/` ships these utilities:
 
 ## Direct tests
 
-Every provider is covered by `providers/get-provider-health`. Most providers also have a normalized `providers/get-<id>-usage` entrypoint; use the dispatcher for Claude and `providers/get-pi-analytics` for pi. Examples:
+Every provider is covered by `providers/get-provider-health`. Most providers also have a normalized `providers/get-<id>-usage` entrypoint; use the dispatcher for Claude, `providers/get-pi-analytics` for pi and `providers/get-local-analytics omp` for oh-my-pi's expanded card. Examples:
 
 ```bash
 ./providers/get-codex-usage | jq .
 ./providers/get-openrouter-usage | jq .
 AIOC_OPENROUTER_VIEW=account ./providers/get-openrouter-usage | jq .
 ./providers/get-ori-usage | jq .
+./providers/get-omp-usage | jq .
 ./providers/get-ollama-usage | jq .
 ./providers/get-xai-usage | jq .
 ./providers/get-kimi-usage | jq .

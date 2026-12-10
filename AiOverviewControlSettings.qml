@@ -167,7 +167,7 @@ PluginSettings {
         agy: "antigravity", moonshot: "kimi", zhipu: "glm",
         "z.ai": "zai", dashscope: "qwen", alibaba: "qwen", "qwen-cloud": "qwencloud", nim: "nvidia",
         vertex: "vertexai", ark: "byteplus", modelark: "byteplus",
-        grok: "xai", "grok-bot": "grokbot"
+        grok: "xai", "grok-bot": "grokbot", "oh-my-pi": "omp"
     })
 
     // Inline validation for the per-provider threshold CSV. The widget's
@@ -314,6 +314,7 @@ PluginSettings {
         { id:"claude", name:"Claude", icon:"psychology", mode:"telemetry", requirement:"claude CLI or ~/.claude", envVar:"", note:"Local analytics and authenticated usage" },
         { id:"copilot", name:"Copilot", icon:"code", mode:"telemetry", requirement:"gh CLI or GitHub token", envVar:"COPILOT_GITHUB_TOKEN", note:"Authenticated Copilot quota from the GitHub session" },
         { id:"pi", name:"pi", icon:"smart_toy", mode:"telemetry", requirement:"pi CLI or ~/.pi/agent/sessions", envVar:"", note:"Local session cost/token analytics — no quota API" },
+        { id:"omp", name:"oh-my-pi", icon:"smart_toy", mode:"telemetry", requirement:"omp CLI or ~/.omp/agent/sessions", envVar:"", note:"Local session cost/token analytics, subagents included — no quota API" },
         { id:"ori", name:"Ori", icon:"route", mode:"telemetry", requirement:"ori CLI or ~/.ori/global/.ori/logs/sessions", envVar:"", note:"OpenRouter coding agent: local session cost and tokens — no quota API" },
         { id:"hermes", name:"Hermes", icon:"hub", mode:"telemetry", requirement:"hermes CLI or ~/.hermes/state.db", envVar:"", note:"Dual-nature: agent harness telemetry (sessions, tokens, models, projects) from the local state database; provider side routes through Nous Portal / OpenRouter — expand the card for details" },
         { id:"antigravity", name:"Antigravity", icon:"rocket_launch", mode:"telemetry", requirement:"Antigravity CLI keyring or IDE session", envVar:"", note:"Per-model quota and reset times, one block per signed-in account / IDE — expand the card to compare accounts" },
@@ -535,6 +536,7 @@ PluginSettings {
     function providerKind(providerId) {
         const kinds = {
             pi: "agent",
+            omp: "agent",
             ori: "agent",
             hermes: "agent,provider",
             "9router": "gateway",
@@ -826,7 +828,7 @@ PluginSettings {
         cursor: [58], grokbot: [46], opencode: [33, 12, 9], commandcode: [19, 40], xai: [27]
     })
     readonly property var previewBalances: ({ deepseek: "¥9.34", kimi: "¥42.00", vercel: "$95.50", cline: "$13.74", "opencode-console": "$30.75" })
-    readonly property var previewReadings: ({ pi: "$0.84", ori: "$1.27", hermes: "$0.52", opencode: "$2.10" })
+    readonly property var previewReadings: ({ pi: "$0.84", omp: "$1.12", ori: "$1.27", hermes: "$0.52", opencode: "$2.10" })
 
     function previewUsage(id) {
         // The OpenRouter balance views put an amount in the bar, as the card does.
@@ -2193,13 +2195,14 @@ PluginSettings {
                     { label:t("settings.test_backend", "Test selected providers"), cmd:root._pluginDir + "/providers/get-provider-usage \"" + root.selectedIds.join(",") + "\" " + root._pluginDir + "/providers/get-copilot-usage | jq ." },
                     { label:t("settings.test_codex", "Test Codex app-server adapter"), cmd:root._pluginDir + "/providers/get-codex-usage | jq ." },
                     { label:t("settings.test_pi", "Test pi session analytics adapter"), cmd:root._pluginDir + "/providers/get-pi-analytics | jq ." },
+                    { label:t("settings.test_omp", "Test oh-my-pi session analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics omp | jq ." },
                     { label:t("settings.test_hermes", "Test Hermes telemetry adapter"), cmd:root._pluginDir + "/providers/get-hermes-analytics | jq ." },
                     { label:t("settings.test_openrouter", "Test OpenRouter adapter (current main bar)"), cmd:"AIOC_OPENROUTER_VIEW=" + root.live("openrouterView", "key") + " " + root._pluginDir + "/providers/get-openrouter-usage | jq ." },
                     { label:t("settings.test_ori", "Test Ori session telemetry adapter"), cmd:root._pluginDir + "/providers/get-ori-usage | jq ." },
                     { label:t("settings.test_qwencloud", "Test QwenCloud adapter"), cmd:root._pluginDir + "/providers/get-qwencloud-usage | jq ." },
                     { label:t("settings.test_health", "Check provider prerequisites"), cmd:root._pluginDir + "/providers/get-provider-health \"" + root.selectedIds.join(",") + "\" | jq ." },
                     { label:t("settings.test_export", "Export usage history to CSV"), cmd:root._pluginDir + "/providers/export-usage-history csv" },
-                    { label:t("settings.test_deps", "Check core dependencies"), cmd:"command -v bash jq curl codex claude pi ori gh gcloud ollama" },
+                    { label:t("settings.test_deps", "Check core dependencies"), cmd:"command -v bash jq curl codex claude pi omp ori gh gcloud ollama" },
                     { label:t("settings.test_qml", "Validate QML"), cmd:"qmllint " + root._pluginDir + "/AiOverviewControlWidget.qml " + root._pluginDir + "/AiOverviewControlSettings.qml" }
                 ]
                 delegate: Column {

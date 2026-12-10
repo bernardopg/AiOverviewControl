@@ -3,10 +3,10 @@ set -euo pipefail
 # Caches, history and state hold account data: keep them owner-only.
 umask 077
 # Read only usage metadata; never export prompts, responses or credentials.
-provider="${1:?expected codex or opencode}"
+provider="${1:?expected codex, opencode or omp}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rows="$(mktemp)"
-trap 'rm -f "$rows" "$rows.array"' EXIT
+trap 'rm -f "$rows" "$rows.array" "$rows.files"' EXIT
 fail() { jq -cn --arg error "$1" '{error:$error}'; exit 0; }
 
 # TTL cache matching get-pi-analytics / get-hermes-analytics: a Codex scan
@@ -22,6 +22,17 @@ cache_ttl=120
 case "$provider" in
   opencode) source_path="${OPENCODE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/opencode}/opencode.db"; [ -f "$source_path" ] || fail 'OpenCode local database not found' ;;
   codex) source_path="${CODEX_HOME:-$HOME/.codex}"; [ -d "$source_path/sessions" ] || fail 'Codex local sessions not found' ;;
+  omp)
+    # oh-my-pi keeps sessions in ~/.omp/agent/sessions, or in
+    # $XDG_DATA_HOME/omp/sessions once `omp config init-xdg` has moved them
+    # (omp picks XDG whenever that directory exists). Named profiles keep their
+    # own tree under ~/.omp/profiles/<name>/agent/sessions; they are added to
+    # the scan below, so the card totals every profile on this machine.
+    source_path="$HOME/.omp/agent/sessions"
+    if [ -n "${XDG_DATA_HOME:-}" ] && [ -d "$XDG_DATA_HOME/omp" ]; then
+      source_path="$XDG_DATA_HOME/omp/sessions"
+    fi
+    [ -d "$source_path" ] || fail 'oh-my-pi local sessions not found' ;;
   *) fail 'Unsupported local analytics provider' ;;
 esac
 if [ -f "$cache_file" ] && [ "$(jq -r '.source // ""' "$cache_file" 2>/dev/null)" = "$source_path" ]; then
@@ -147,6 +158,104 @@ case "$provider" in
               .cost = (([($row.input // 0) - ($row.cacheRead // 0), 0] | max) * $p[0]
                 + ($row.cacheRead // 0) * $p[2] + ($row.output // 0) * $p[1])
             end)' "$rows" >"$rows.array" || fail 'Failed to price Codex usage'
+    mv "$rows.array" "$rows"
+    ;;
+  omp)
+    roots=("$source_path")
+    for profile_root in "$HOME"/.omp/profiles/*/agent/sessions; do
+      [ -d "$profile_root" ] && roots+=("$profile_root")
+    done
+    # Layout (mirrors omp's own stats parser): <root>/<project>/<file>.jsonl is
+    # a session; its subagent and advisor transcripts sit one level deeper in
+    # the session's artifacts directory (<root>/<project>/<file>/<id>.jsonl),
+    # and each records only its own model calls, so every transcript counts
+    # once. `local/` artifact checkouts, node_modules and `omp gc --compress`
+    # scratch copies are never transcripts. -H follows a symlinked root (a
+    # synced folder) but no link below it, as omp does.
+    list="$rows.files"
+    find -H "${roots[@]}" \( -name local -o -name node_modules -o -name '.omp-gc-compress-*' \) -type d -prune \
+      -o -type f -name '*.jsonl' -mtime -32 -print0 >"$list" 2>/dev/null || true
+    # One jq per file would cost seconds on a busy machine (every subagent is
+    # its own file); a single pass reads them all and tracks the file it is in.
+    # Usage comes from assistant messages and from `model_usage` entries (title
+    # generation, compaction, memory and other side calls outside the
+    # transcript). A malformed or truncated line is skipped, not fatal.
+    if [ -s "$list" ]; then
+      xargs -0 jq -nRc '
+        def num: if type == "number" and . >= 0 then . else 0 end;
+        def tokens($u):
+          (if ($u.orchestration | type) == "object" then $u.orchestration else {} end) as $o
+          | if ($u.totalTokens | type) == "number" then $u.totalTokens
+            else ($u.input | num) + ($u.output | num) + ($u.cacheRead | num) + ($u.cacheWrite | num)
+              + ($o.input | num) + ($o.output | num) + ($o.cacheRead | num) end;
+        # The session a transcript belongs to: the path up to its
+        # <time>_<id> session name, so a subagent or advisor transcript inside
+        # that session artifacts directory counts toward the same session.
+        def session_of($file):
+          ($file | split("/")) as $p
+          | ([range(0; $p | length) | select($p[.] | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9-]+Z_"))] | first) as $i
+          | if $i == null then $file else $p[:$i + 1] | join("/") end
+          | sub("\\.jsonl$"; "");
+        def text: if type == "string" and length > 0 then . else null end;
+        def row($file; $cwd; $e):
+          (if $e.type == "message" and ($e.message | type) == "object" and $e.message.role == "assistant" then $e.message
+           elif $e.type == "model_usage" then $e
+           else null end) as $m
+          | if $m == null or ($m.usage | type) != "object" then null
+            else $m.usage as $u
+            | ([($e.timestamp | text // empty), (($m.timestamp | numbers) / 1000 | todateiso8601)?] | first) as $at
+            | tokens($u) as $total
+            | (if ($u.cost | type) == "object" then $u.cost.total
+               elif ($u.cost | type) == "number" then $u.cost else null end) as $cost
+            | if $at == null or ($total | type) != "number" or $total <= 0 then null
+              else {session: session_of($file), cwd: $cwd,
+                model: (($m.provider | text // "unknown") + "/" + ($m.model | text // "unknown")),
+                timestamp: $at, tokens: $total, input: ($u.input | num),
+                output: ($u.output | num), cacheRead: ($u.cacheRead | num),
+                cacheWrite: ($u.cacheWrite | num),
+                reasoning: ($u.reasoningTokens | num), calls: 1,
+                # omp prices each call from its catalog. A zero for real
+                # tokens is an unpriced or custom model, not proof of free
+                # usage (the pi rule), so it is priced below or stays unknown.
+                cost: (if ($cost | type) == "number" and $cost > 0 then $cost else null end)}
+              end
+            end;
+        foreach inputs as $line ({file: null, cwd: null, row: null};
+          input_filename as $file
+          | (if .file != $file then {file: $file, cwd: null} else . end)
+          | (($line | fromjson?) // null) as $e
+          | .row = null
+          # An unexpected shape must never stop the pass: the line is skipped
+          # and the state of the file kept.
+          | . as $state
+          | try (
+              if ($e | type) != "object" then .
+              elif $e.type == "session" then .cwd = ($e.cwd | text // $state.cwd)
+              else .row = row($file; .cwd; $e) end
+            ) catch $state;
+          .row // empty)
+      ' <"$list" >"$rows" 2>/dev/null || true
+    fi
+    rm -f "$list"
+    jq -sc 'map(. + {date: ((.timestamp | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? | localtime | strftime("%Y-%m-%d")) // null)})
+      | map(select(.date != null))' "$rows" >"$rows.array" || fail 'Invalid oh-my-pi usage timestamp'
+    mv "$rows.array" "$rows"
+    # Rows without a recorded price get the model's LiteLLM list price, the
+    # table Codex and Hermes use; omp's input bucket already excludes cached
+    # input, so each bucket is priced on its own. No list price keeps null.
+    # shellcheck source=providers/local-cost-common
+    source "$script_dir/local-cost-common"
+    price_file="$(hermes_price_file || true)"
+    jq -c --slurpfile prices "${price_file:-/dev/null}" "$HERMES_PRICE_JQ"'
+      ($prices[0].models // {}) as $index
+      | map(. as $row
+          | if $row.cost != null then . else
+              ($row.model | hermes_price($index)) as $p
+              | if $p == null then . else
+                  .cost = ($row.input * $p[0] + $row.output * $p[1]
+                    + $row.cacheRead * $p[2] + $row.cacheWrite * $p[3])
+                end
+            end)' "$rows" >"$rows.array" || fail 'Failed to price oh-my-pi usage'
     mv "$rows.array" "$rows"
     ;;
   *) fail 'Unsupported local analytics provider' ;;
