@@ -178,7 +178,7 @@ in `~/.zshrc` is not found; see
   the current usage, warns that resets are consumable and cannot be undone,
   and then reports the outcome. When no limit needs a reset, the provider
   refuses it and nothing is used. The plugin never redeems a reset on its own.
-- Local-telemetry providers (Claude, 9Router, pi, Hermes) add a seven-day bar
+- Local-telemetry providers (Claude, Codex, OpenCode, 9Router, pi, oh-my-pi, Hermes) add a seven-day bar
   chart. Hover a bar to see that day's tokens and cost.
 
 ## Pace

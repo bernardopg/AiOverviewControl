@@ -174,12 +174,13 @@ PluginComponent {
     readonly property var nineStats: nineReader.snapshot
     property string piAnalyticsScript: _pluginDir + "/providers/get-pi-analytics"
     readonly property var piStats: piReader.snapshot
+    readonly property var ompStats: ompReader.snapshot
     property string hermesAnalyticsScript: _pluginDir + "/providers/get-hermes-analytics"
     readonly property var hermesStats: hermesReader.snapshot
     // Hosted model providers first; the trailing group collects local and
     // non-provider tooling (self-hosted inference, gateways/routers, agent
     // harness analytics) so the picker keeps them visually separated.
-    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "opencode-console", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
+    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "opencode-console", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "omp", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
 
     readonly property var selectedProviders: {
         const parts = providerSelection.split(",");
@@ -638,6 +639,7 @@ PluginComponent {
             claude: "Claude",
             copilot: "Copilot",
             pi: "pi",
+            omp: "oh-my-pi",
             ori: "Ori",
             hermes: "Hermes",
             antigravity: "Antigravity",
@@ -718,7 +720,8 @@ PluginComponent {
             grok: "xai",
             "anthropic-api": "anthropic",
             "openai-api": "openai",
-            "ai-gateway": "vercel"
+            "ai-gateway": "vercel",
+            "oh-my-pi": "omp"
         };
         const normalized = normalizeProviderId(providerId);
         return aliases[normalized] || normalized;
@@ -1139,7 +1142,7 @@ PluginComponent {
             return Theme.success;
         if (providerId === "copilot")
             return Theme.primary;
-        if (providerId === "pi" || providerId === "ori")
+        if (providerId === "pi" || providerId === "omp" || providerId === "ori")
             return Theme.success;
         if (providerId === "hermes")
             return Theme.primary;
@@ -1204,7 +1207,7 @@ PluginComponent {
 
     // Provider taxonomy for cards, hero and pickers. Most entries are plain
     // hosted model providers ("provider", the silent default). Local tooling
-    // gets explicit kinds: "agent" for coding-agent harness analytics (pi —
+    // gets explicit kinds: "agent" for coding-agent harness analytics (pi, omp —
     // no quota API of its own), "gateway" for routers that front other
     // providers (9Router), "local" for self-hosted inference (Ollama). A
     // Hermes-style entry that is both an agent manager and a provider can
@@ -1212,6 +1215,8 @@ PluginComponent {
     function providerKinds(providerId) {
         const kinds = {
             pi: "agent",
+            omp: "agent",
+            "oh-my-pi": "agent",
             ori: "agent",
             hermes: "agent,provider",
             "9router": "gateway",
@@ -1792,6 +1797,7 @@ PluginComponent {
             codex: "https://chatgpt.com/codex/settings/usage",
             copilot: "https://github.com/settings/copilot/features",
             pi: "",
+            omp: "",
             ori: "https://openrouter.ai/activity",
             hermes: "https://portal.nousresearch.com",
             antigravity: "",
@@ -2361,6 +2367,8 @@ PluginComponent {
             nineReader.refresh();
         if (root.selectedProviders.indexOf("pi") >= 0)
             piReader.refresh();
+        if (root.selectedProviders.indexOf("omp") >= 0 || root.selectedProviders.indexOf("oh-my-pi") >= 0)
+            ompReader.refresh();
         if (root.selectedProviders.indexOf("codex") >= 0)
             codexReader.refresh();
         if (root.selectedProviders.indexOf("opencode") >= 0)
@@ -2429,6 +2437,7 @@ PluginComponent {
 
     AnalyticsReaderHost { id: codexReader; providerId: "codex" }
     AnalyticsReaderHost { id: opencodeReader; providerId: "opencode" }
+    AnalyticsReaderHost { id: ompReader; providerId: "omp" }
 
     AnalyticsReaderHost {
         id: nineReader

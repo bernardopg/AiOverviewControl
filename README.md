@@ -79,7 +79,7 @@ preview every change live; hover the bar for each window and its reset.
 <td valign="top">
 
 **🤖 Deep local telemetry**<br />
-Claude, Codex, OpenCode, 9Router, pi, Ori, and Hermes add token, cost, model, and project
+Claude, Codex, OpenCode, 9Router, pi, oh-my-pi, Ori, and Hermes add token, cost, model, and project
 analytics with a seven-day chart — read from data already on your disk. Track
 several Claude accounts side by side, each from its own `CLAUDE_CONFIG_DIR`,
 and each signed-in Google account as its own
@@ -177,7 +177,7 @@ Prefer a release archive or a git checkout? See [Installation](./docs/installati
 | ------------------ | --------------------------------------------------------- | ---------------------------------------------------------------------- |
 | **Quota**          | Real usage % and reset time                               | Codex, Copilot, Cursor, Antigravity, Grok Bot, OpenCode Go, Z.ai, xAI, QwenCloud |
 | **Balance**        | Remaining prepaid credit                                  | Kimi, DeepSeek, OpenRouter, Neuralwatt, OpenCode Console, Cline, Ollama Cloud, Vercel AI Gateway |
-| **Analytics**      | Tokens, cost, and models from local data or spend reports | Claude, 9Router, pi, Ori, Hermes, Cloudflare, Anthropic API, OpenAI API |
+| **Analytics**      | Tokens, cost, and models from local data or spend reports | Claude, 9Router, pi, oh-my-pi, Ori, Hermes, Cloudflare, Anthropic API, OpenAI API |
 | **Authentication** | Credential check, no usage numbers                        | Mistral, Qwen, Groq, Cohere, NVIDIA                                    |
 | **Local runtime**  | Local models and sessions                                 | Ollama, Vertex AI                                                      |
 | **Informational**  | A link to the official usage page                         | Kiro, Warp, Perplexity, Amp                                            |

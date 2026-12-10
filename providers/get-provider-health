@@ -297,6 +297,9 @@ status_for() {
     kilo) has_any_env KILO_API_KEY || { status="missing"; detail="KILO_API_KEY"; } ;;
     ai21) has_any_env AI21_API_KEY || { status="missing"; detail="AI21_API_KEY"; } ;;
     pi) has_path local -d "$HOME/.pi/agent/sessions" || has_cmd pi || { status="missing"; detail="pi CLI or ~/.pi/agent/sessions"; } ;;
+    omp|oh-my-pi) has_path local -d "$HOME/.omp/agent/sessions" \
+      || { [ -n "${XDG_DATA_HOME:-}" ] && has_path local -d "$XDG_DATA_HOME/omp/sessions"; } \
+      || has_cmd omp || { status="missing"; detail="omp CLI or ~/.omp/agent/sessions"; } ;;
     hermes) has_path local -f "${HERMES_HOME:-$HOME/.hermes}/state.db" || has_cmd hermes || { status="missing"; detail="hermes CLI or ~/.hermes/state.db"; } ;;
     ori) has_path local -d "$HOME/.ori/global/.ori/logs/sessions" || has_cmd ori || { status="missing"; detail="ori CLI or ~/.ori/global/.ori/logs/sessions"; } ;;
     # AIDEV-NOTE: candidate paths mirror qwencloud_cli_path in

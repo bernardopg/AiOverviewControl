@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Providers
+- New **oh-my-pi** card (`omp`, alias `oh-my-pi`) for [oh-my-pi](https://omp.sh), the pi fork. Like pi it has no quota API, so the bar pill shows today's and the week's cost and tokens, and the expanded card adds the month, input, output, cache-read and reasoning tokens, usage events, sessions, a seven-day chart, top models and top projects. It reads the session transcripts under `~/.omp/agent/sessions` (or `$XDG_DATA_HOME/omp/sessions` after `omp config init-xdg`) and every named profile's sessions; subagent and advisor transcripts count toward their parent session, and side calls such as title generation and compaction (`model_usage` entries) count too. A recorded cost of zero for real tokens is priced at the model's LiteLLM list price, or stays unknown. Detection offers it when the sessions directory or the `omp` command is present. Covered by `tests/test-local-analytics.sh` (#155).
+
+### Thanks
+
+- Thanks to [@aacebedo](https://github.com/aacebedo) for asking for oh-my-pi support (#155).
+
 ## 2.8.0 - 2026-12-09
 
 ### Providers

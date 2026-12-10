@@ -80,7 +80,7 @@ para ver cada janela e o reset.
 <td valign="top">
 
 **🤖 Telemetria local detalhada**<br />
-Claude, Codex, OpenCode, 9Router, pi, Ori e Hermes mostram tokens, custo, modelos e projetos
+Claude, Codex, OpenCode, 9Router, pi, oh-my-pi, Ori e Hermes mostram tokens, custo, modelos e projetos
 com gráfico de sete dias — lidos de dados que já estão no seu disco. Acompanhe
 várias contas Claude lado a lado, cada uma com seu próprio `CLAUDE_CONFIG_DIR`,
 e cada conta Google conectada como seu próprio
@@ -178,7 +178,7 @@ Prefere um arquivo de release ou um checkout do git? Veja [Instalação](./insta
 | --- | --- | --- |
 | **Cota** | Uso real em % e horário do reset | Codex, Copilot, Cursor, Antigravity, Grok Bot, OpenCode Go, Z.ai, xAI, QwenCloud |
 | **Saldo** | Crédito pré-pago restante | Kimi, DeepSeek, OpenRouter, Neuralwatt, OpenCode Console, Cline, Ollama Cloud, Vercel AI Gateway |
-| **Analytics** | Tokens, custo e modelos a partir de dados locais ou relatórios de gasto | Claude, 9Router, pi, Ori, Hermes, Cloudflare, Anthropic API, OpenAI API |
+| **Analytics** | Tokens, custo e modelos a partir de dados locais ou relatórios de gasto | Claude, 9Router, pi, oh-my-pi, Ori, Hermes, Cloudflare, Anthropic API, OpenAI API |
 | **Autenticação** | Checagem de credencial, sem números de uso | Mistral, Qwen, Groq, Cohere, NVIDIA |
 | **Runtime local** | Modelos e sessões locais | Ollama, Vertex AI |
 | **Informativo** | Link para a página oficial de uso | Kiro, Warp, Perplexity, Amp |
