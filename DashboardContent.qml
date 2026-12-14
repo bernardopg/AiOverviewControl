@@ -3748,7 +3748,7 @@ PopoutComponent {
                 }
 
                 StyledRect {
-                    visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null) || (card.provider.provider === "omp" && root.ompStats !== null)
+                    visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null) || (card.provider.provider === "omp" && root.ompStats !== null) || (card.provider.provider === "t3code" && root.t3codeStats !== null) || (card.provider.provider === "goose" && root.gooseStats !== null) || (card.provider.provider === "droid" && root.droidStats !== null)
                     width: parent.width
                     radius: Theme.cornerRadius + 2
                     color: Theme.withAlpha(Theme.success, 0.08)
@@ -3762,7 +3762,9 @@ PopoutComponent {
                         anchors.margins: Theme.spacingL
                         spacing: Theme.spacingL
 
-                        readonly property var stats: (card.provider.provider === "codex" ? root.codexStats : card.provider.provider === "opencode" ? root.opencodeStats : card.provider.provider === "omp" ? root.ompStats : root.piStats) || ({})
+                        readonly property bool isT3code: card.provider.provider === "t3code"
+                        readonly property bool isDroid: card.provider.provider === "droid"
+                        readonly property var stats: (card.provider.provider === "codex" ? root.codexStats : card.provider.provider === "opencode" ? root.opencodeStats : card.provider.provider === "omp" ? root.ompStats : card.provider.provider === "t3code" ? root.t3codeStats : card.provider.provider === "goose" ? root.gooseStats : card.provider.provider === "droid" ? root.droidStats : root.piStats) || ({})
                         readonly property var piToday: stats.today || ({})
                         readonly property var piWeek: stats.week || ({})
                         readonly property var piMonth: stats.month || ({})
@@ -3821,6 +3823,26 @@ PopoutComponent {
                         StyledText {
                             width: parent.width
                             text: t("card.local_cost_note", "Local costs may be estimates, not invoices. — means unavailable or incomplete; $0 is not proof of free usage.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                        // T3 Code drives the real Claude, Codex and OpenCode
+                        // CLIs, so its turns also land in their own logs.
+                        StyledText {
+                            visible: piCol.isT3code
+                            width: parent.width
+                            text: t("card.t3code_overlap_note", "T3 Code runs the real Claude, Codex and OpenCode tools, so these turns are also counted on those cards. Usage events are turns.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                        // Droid keeps running totals per session, not per call,
+                        // and Factory plans bill in credits, not dollars.
+                        StyledText {
+                            visible: piCol.isDroid
+                            width: parent.width
+                            text: t("card.droid_session_note", "Droid records totals per session, so a session counts on the day it last changed. Costs are API list prices, not Factory credits.")
                             wrapMode: Text.WordWrap
                             color: Theme.surfaceVariantText
                             font.pixelSize: Theme.fontSizeSmall
@@ -3976,6 +3998,186 @@ PopoutComponent {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Herdr keeps agents alive in persistent terminals and records
+                // no tokens: this panel lists what each agent reports, most
+                // urgent first, as Herdr's own agent list does.
+                StyledRect {
+                    id: herdrPanel
+                    objectName: "herdr-details-" + card.provider.provider
+                    readonly property var details: card.provider.provider === "herdr" && card.provider.herdr && typeof card.provider.herdr === "object" ? card.provider.herdr : null
+                    readonly property var counts: details && details.counts ? details.counts : ({})
+                    readonly property var agents: details && details.agents ? details.agents : []
+                    function stateColor(state) {
+                        if (state === "blocked" || state === "error")
+                            return Theme.error;
+                        if (state === "working")
+                            return Theme.success;
+                        if (state === "done")
+                            return Theme.primary;
+                        return Theme.surfaceVariantText;
+                    }
+                    function stateLabel(agent) {
+                        const kinds = {
+                            permission: t("herdr.kind_permission", "permission"),
+                            question: t("herdr.kind_question", "question"),
+                            auth: t("herdr.kind_auth", "sign-in")
+                        };
+                        if (agent.state === "blocked")
+                            return agent.kind && kinds[agent.kind] ? t("herdr.state_blocked_kind", "Needs you · {kind}", {kind: kinds[agent.kind]}) : t("herdr.state_blocked", "Needs you");
+                        const labels = {
+                            working: t("herdr.state_working", "Working"),
+                            error: t("herdr.state_error", "Error"),
+                            done: t("herdr.state_done", "Done"),
+                            idle: t("herdr.state_idle", "Idle")
+                        };
+                        return labels[agent.state] || labels.idle;
+                    }
+                    visible: card.provider.provider === "herdr" && details !== null
+                    width: parent.width
+                    radius: Theme.cornerRadius + 2
+                    color: Theme.withAlpha(Theme.primary, 0.08)
+                    border.width: 1
+                    border.color: Theme.withAlpha(Theme.primary, 0.22)
+                    implicitHeight: herdrCol.implicitHeight + Theme.spacingL * 2
+
+                    Column {
+                        id: herdrCol
+                        anchors.fill: parent
+                        anchors.margins: Theme.spacingL
+                        spacing: Theme.spacingL
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: Theme.spacingS
+
+                            DIcon {
+                                name: "terminal"
+                                size: 18
+                                color: Theme.primary
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: t("card.herdr_details", "Herdr agents")
+                                color: Theme.surfaceText
+                                font.pixelSize: Theme.fontSizeLarge
+                                font.weight: Font.Bold
+                                elide: Text.ElideRight
+                            }
+
+                            BadgePill {
+                                label: herdrPanel.details && herdrPanel.details.running ? t("herdr.core_running", "Core running") : t("herdr.core_stopped", "Core stopped")
+                                iconName: herdrPanel.details && herdrPanel.details.running ? "check_circle" : "pause_circle"
+                                accentColor: herdrPanel.details && herdrPanel.details.running ? Theme.success : Theme.warning
+                            }
+                        }
+
+                        GridLayout {
+                            width: parent.width
+                            columns: card.width < 520 ? 2 : 3
+                            columnSpacing: Theme.spacingM
+                            rowSpacing: Theme.spacingM
+
+                            MetricTile {
+                                Layout.fillWidth: true
+                                label: t("herdr.state_working", "Working")
+                                value: String(herdrPanel.counts.working || 0)
+                                accentColor: Theme.success
+                            }
+                            MetricTile {
+                                Layout.fillWidth: true
+                                label: t("herdr.state_blocked", "Needs you")
+                                value: String((herdrPanel.counts.blocked || 0) + (herdrPanel.counts.error || 0))
+                                accentColor: (herdrPanel.counts.blocked || 0) + (herdrPanel.counts.error || 0) > 0 ? Theme.error : Theme.surfaceVariantText
+                            }
+                            MetricTile {
+                                Layout.fillWidth: true
+                                label: t("herdr.state_done", "Done")
+                                value: String(herdrPanel.counts.done || 0)
+                                accentColor: Theme.primary
+                            }
+                            MetricTile {
+                                Layout.fillWidth: true
+                                label: t("herdr.state_idle", "Idle")
+                                value: String(herdrPanel.counts.idle || 0)
+                                accentColor: Theme.surfaceVariantText
+                            }
+                            MetricTile {
+                                Layout.fillWidth: true
+                                label: t("herdr.agents", "Agents")
+                                value: String(herdrPanel.counts.agents || 0)
+                                accentColor: Theme.primary
+                            }
+                            MetricTile {
+                                Layout.fillWidth: true
+                                label: t("window.live_terminals", "Live terminals")
+                                value: String(herdrPanel.counts.live || 0)
+                                accentColor: Theme.primary
+                            }
+                        }
+
+                        StyledText {
+                            visible: herdrPanel.agents.length === 0
+                            width: parent.width
+                            text: herdrPanel.details && herdrPanel.details.running
+                                ? t("herdr.no_agents", "No agent in a Herdr terminal is reporting a status.")
+                                : t("herdr.stopped_note", "The Herdr core is not running, so no terminal is live. Opening Herdr or running hc starts it again.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+
+                        Column {
+                            visible: herdrPanel.agents.length > 0
+                            width: parent.width
+                            spacing: Theme.spacingS
+
+                            Repeater {
+                                model: herdrPanel.agents
+
+                                RowLayout {
+                                    required property var modelData
+                                    objectName: "herdr-agent-" + String(modelData.address || "")
+                                    width: parent.width
+                                    spacing: Theme.spacingS
+
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: herdrPanel.stateColor(modelData.state)
+                                    }
+
+                                    StyledText {
+                                        text: String(modelData.name || modelData.app || "")
+                                        color: Theme.surfaceText
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    StyledText {
+                                        Layout.fillWidth: true
+                                        text: (modelData.parent ? t("herdr.subagent_of", "sub-agent of {parent}", {parent: modelData.parent}) + " · " : "")
+                                            + (modelData.where ? String(modelData.where) : root.compactPath(String(modelData.cwd || "")))
+                                        color: Theme.withAlpha(Theme.surfaceVariantText, 0.8)
+                                        font.pixelSize: Theme.fontSizeSmall - 1
+                                        elide: Text.ElideLeft
+                                    }
+
+                                    StyledText {
+                                        text: herdrPanel.stateLabel(modelData)
+                                            + (modelData.since ? " · " + root.formatMinutes((Date.now() - Number(modelData.since)) / 60000) : "")
+                                        color: herdrPanel.stateColor(modelData.state)
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        font.weight: Font.DemiBold
                                     }
                                 }
                             }

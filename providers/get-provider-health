@@ -45,6 +45,26 @@ has_path() {
   test "$2" "$3" && found "$1" "$3"
 }
 
+# T3 Code's state database in $T3CODE_HOME (default ~/.t3) or in one of the
+# extra homes AIOC_T3CODE_HOMES lists, as get-local-analytics reads them.
+has_t3code_state() {
+  local home
+  local -a extra=()
+  IFS=':' read -r -a extra <<<"${AIOC_T3CODE_HOMES:-}"
+  for home in "${T3CODE_HOME:-$HOME/.t3}" "${extra[@]}"; do
+    [ -n "$home" ] && has_path local -f "${home%/}/userdata/statev2.sqlite" && return 0
+  done
+  return 1
+}
+
+# Goose's session database under $GOOSE_PATH_ROOT/data (an absolute root) or
+# the XDG data directory, as get-local-analytics reads it.
+has_goose_sessions() {
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}/goose" root="${GOOSE_PATH_ROOT:-}"
+  [ "${root#/}" != "$root" ] && data="${root%/}/data"
+  has_path local -f "$data/sessions/sessions.db"
+}
+
 has_vault() {
   has_vault_spec "$1" && found vault "$1"
 }
@@ -300,6 +320,15 @@ status_for() {
     omp|oh-my-pi) has_path local -d "$HOME/.omp/agent/sessions" \
       || { [ -n "${XDG_DATA_HOME:-}" ] && has_path local -d "$XDG_DATA_HOME/omp/sessions"; } \
       || has_cmd omp || { status="missing"; detail="omp CLI or ~/.omp/agent/sessions"; } ;;
+    t3code|t3|t3-code) has_t3code_state || has_cmd t3code || has_cmd t3 \
+      || { status="missing"; detail="T3 Code or ~/.t3/userdata/statev2.sqlite"; } ;;
+    herdr|herdr-app|herdr-core) has_path local -d "${XDG_STATE_HOME:-$HOME/.local/state}/herdr-core" \
+      || has_cmd herdr-core || has_cmd hc || has_cmd herdr-app \
+      || { status="missing"; detail="herdr-core or ~/.local/state/herdr-core"; } ;;
+    goose|goose-cli) has_goose_sessions || has_cmd goose \
+      || { status="missing"; detail="goose CLI or ~/.local/share/goose/sessions/sessions.db"; } ;;
+    droid|factory|factory-droid) has_path local -d "${FACTORY_HOME_OVERRIDE:-$HOME}/.factory/sessions" || has_cmd droid \
+      || { status="missing"; detail="droid CLI or ~/.factory/sessions"; } ;;
     hermes) has_path local -f "${HERMES_HOME:-$HOME/.hermes}/state.db" || has_cmd hermes || { status="missing"; detail="hermes CLI or ~/.hermes/state.db"; } ;;
     ori) has_path local -d "$HOME/.ori/global/.ori/logs/sessions" || has_cmd ori || { status="missing"; detail="ori CLI or ~/.ori/global/.ori/logs/sessions"; } ;;
     # AIDEV-NOTE: candidate paths mirror qwencloud_cli_path in
