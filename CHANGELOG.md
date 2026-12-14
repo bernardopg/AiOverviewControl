@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Providers
+- New **T3 Code** card (`t3code`, aliases `t3`, `t3-code`) for [T3 Code](https://t3.codes), which drives Claude Code, Codex, OpenCode and other agents from one app. It has no quota API, so the bar pill shows today's and the week's cost and tokens, and the expanded card adds the month, input, output, cache-read and reasoning tokens, turns, sessions, a seven-day chart, top models and top projects. It reads each turn's recorded token usage from T3 Code's state database (`$T3CODE_HOME/userdata/statev2.sqlite`, default `~/.t3`) without opening it for writing; `AIOC_T3CODE_HOMES` adds more homes, such as a desktop app's next to a background service's. T3 Code records tokens, not money, so each turn is priced at its model's LiteLLM list price, or stays unknown. Because T3 Code runs the real tools, the same turns also count on the Claude, Codex and OpenCode cards; the expanded card says so. Detection offers it when the state database or the `t3code` command is present. Covered by `tests/test-local-analytics.sh`.
+- New **Herdr** card (`herdr`, aliases `herdr-app`, `herdr-core`) for [Herdr](https://herdr.dev), which keeps coding agents alive in persistent terminals. Herdr records no tokens or cost, so the card counts agents instead: the bar pill shows working agents out of all agents, then how many need you (blocked on a permission, a question or a sign-in, or in error), then live terminals, and the expanded card lists every agent, most urgent first, with its program, folder, parent agent and time in that status. It reads herdr-core's own registry under `~/.local/state/herdr-core` and never runs `hc`, which would start a stopped core; a stopped core shows as **Core stopped** with no live terminals. A terminal's command line is never read. Detection offers it when the state directory or the `herdr-core`, `hc` or `herdr-app` command is present. Covered by `tests/test-herdr.sh`.
+
 ## 2.9.0 - 2026-12-10
 
 ### Providers

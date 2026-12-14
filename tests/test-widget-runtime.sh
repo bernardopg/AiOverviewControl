@@ -870,12 +870,48 @@ ShellRoot {
                     || !input.findChild(settings, "claude-statusline-copy")) {
                     console.error("SMOKE FAIL: status line bridge command: " + (bridge ? bridge.text : "none")); return;
                 }
+                // Herdr counts agents: its windows are plain readings with
+                // translated labels, and its expanded card lists the agents
+                // the adapter carries in `.herdr`, most urgent first.
+                const window = (label, value) => ({usedPercent: 0, hasLimit: false, windowMinutes: null, resetsAt: null, resetDescription: label, displayValue: value});
+                widget.providers = [{provider: "herdr", source: "herdr-local",
+                    usage: {identity: {providerID: "herdr"}, primary: window("Working agents", "1/2"),
+                        secondary: window("Needs you", "1"), tertiary: window("Live terminals", "3")},
+                    herdr: {running: true, cores: ["default"], counts: {working: 1, blocked: 1, error: 0, done: 0, idle: 0, agents: 2, live: 3},
+                        agents: [{address: "t2", core: "default", name: null, app: "codex", state: "blocked", kind: "permission",
+                                  where: null, cwd: "/work/a", parent: "t1", since: Date.now() - 120000, turn: 0},
+                                 {address: "t1", core: "default", name: "impl", app: "claude-code", state: "working", kind: null,
+                                  where: "a / Claude Code", cwd: "/work/a", parent: null, since: Date.now(), turn: 1}]}}];
+                widget.allExpanded = true;
+                root.step = 25;
+            } else if (root.step === 25) {
+                const herdrPanel = input.findChild(widget.dashboardView, "herdr-details-herdr");
+                const blocked = input.findChild(widget.dashboardView, "herdr-agent-t2");
+                const working = input.findChild(widget.dashboardView, "herdr-agent-t1");
+                if (!herdrPanel || !herdrPanel.visible || herdrPanel.agents.length !== 2 || !blocked || !working
+                    || herdrPanel.stateLabel(herdrPanel.agents[0]) !== "Needs you · permission"
+                    || herdrPanel.stateLabel({state: "thinking"}) !== "Idle"
+                    || !blocked.children.find(item => item.text === "sub-agent of t1 · " + widget.compactPath("/work/a"))
+                    || !working.children.find(item => item.text === "a / Claude Code")
+                    || widget.pillText(widget.providers[0]) !== "1/2"
+                    || widget.windowLabel(widget.providers[0].usage.secondary) !== "Needs you"
+                    || widget.windowLabel({resetDescription: "Core stopped"}) !== "Core stopped"
+                    || widget.providerName("herdr") !== "Herdr" || widget.providerName("t3code") !== "T3 Code"
+                    || widget.providerKinds("t3").join(",") !== "agent" || widget.providerKinds("herdr-app").join(",") !== "agent"
+                    || widget.notificationProviderId("t3-code") !== "t3code" || widget.notificationProviderId("herdr-core") !== "herdr"
+                    || widget.availableProviderOptions.indexOf("t3code") < 0 || widget.availableProviderOptions.indexOf("herdr") < 0
+                    || settings.allProviders.find(p => p.id === "t3code") === undefined
+                    || settings.allProviders.find(p => p.id === "herdr") === undefined
+                    || settings.previewUsage("herdr").primary.displayValue !== "2/3") {
+                    console.error("SMOKE FAIL: Herdr agents panel, T3 Code and Herdr identity: "
+                        + JSON.stringify({panel: !!herdrPanel, visible: herdrPanel && herdrPanel.visible, blocked: !!blocked, working: !!working})); return;
+                }
                 // Tracking refreshed with the fixture's profile environment gone;
                 // put a Codex card back for the IPC focus check below.
                 widget.providers = [{provider: "codex", usage: {primary: {usedPercent: 25, windowMinutes: 300}}}];
                 settings.resetToDefaults();
                 console.warn("FULL_UI_SMOKE_OK");
-                root.step = 25;
+                root.step = 26;
             }
         }
     }

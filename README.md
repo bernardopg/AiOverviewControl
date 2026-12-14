@@ -7,7 +7,7 @@
 **Every AI quota you pay for, live in your Dux Shell bar.**
 
 A [Dux Shell](https://github.com/duxlabs-dev/dux-shell) (formerly DankMaterialShell) plugin that tracks
-quota, billing, authentication, and local usage for 40+ AI providers — locally, honestly,
+quota, billing, authentication, and local usage for 50+ AI providers — locally, honestly,
 with no external service.
 
 [![Release](https://img.shields.io/github/v/release/bernardopg/AiOverviewControl?color=8B5CF6&label=release)](https://github.com/bernardopg/AiOverviewControl/releases/latest)
@@ -56,7 +56,7 @@ invented percentages.
 <tr>
 <td width="50%" valign="top">
 
-**📊 One dashboard, 40+ providers**<br />
+**📊 One dashboard, 50+ providers**<br />
 Quota, balance, analytics, and auth status side by side, with a fleet overview
 of average load, hottest provider, and next reset. 🔍 **Detect providers** finds
 the tools, sign-ins and API keys already on your computer and tracks them in
@@ -79,7 +79,7 @@ preview every change live; hover the bar for each window and its reset.
 <td valign="top">
 
 **🤖 Deep local telemetry**<br />
-Claude, Codex, OpenCode, 9Router, pi, oh-my-pi, Ori, and Hermes add token, cost, model, and project
+Claude, Codex, OpenCode, 9Router, pi, oh-my-pi, T3 Code, Ori, and Hermes add token, cost, model, and project
 analytics with a seven-day chart — read from data already on your disk. Track
 several Claude accounts side by side, each from its own `CLAUDE_CONFIG_DIR`,
 and each signed-in Google account as its own
@@ -177,9 +177,9 @@ Prefer a release archive or a git checkout? See [Installation](./docs/installati
 | ------------------ | --------------------------------------------------------- | ---------------------------------------------------------------------- |
 | **Quota**          | Real usage % and reset time                               | Codex, Copilot, Cursor, Antigravity, Grok Bot, OpenCode Go, Z.ai, xAI, QwenCloud |
 | **Balance**        | Remaining prepaid credit                                  | Kimi, DeepSeek, OpenRouter, Neuralwatt, OpenCode Console, Cline, Ollama Cloud, Vercel AI Gateway |
-| **Analytics**      | Tokens, cost, and models from local data or spend reports | Claude, 9Router, pi, oh-my-pi, Ori, Hermes, Cloudflare, Anthropic API, OpenAI API |
+| **Analytics**      | Tokens, cost, and models from local data or spend reports | Claude, 9Router, pi, oh-my-pi, T3 Code, Ori, Hermes, Cloudflare, Anthropic API, OpenAI API |
 | **Authentication** | Credential check, no usage numbers                        | Mistral, Qwen, Groq, Cohere, NVIDIA                                    |
-| **Local runtime**  | Local models and sessions                                 | Ollama, Vertex AI                                                      |
+| **Local runtime**  | Local models, sessions and live agents                    | Ollama, Vertex AI, Herdr                                               |
 | **Informational**  | A link to the official usage page                         | Kiro, Warp, Perplexity, Amp                                            |
 
 The full list, data sources, and credentials are in [Providers](./docs/providers.md).

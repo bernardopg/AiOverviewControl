@@ -116,6 +116,10 @@ source "$SCRIPT_DIR/native/pi.bash"
 source "$SCRIPT_DIR/native/omp.bash"
 # shellcheck source=providers/native/hermes.bash
 source "$SCRIPT_DIR/native/hermes.bash"
+# shellcheck source=providers/native/t3code.bash
+source "$SCRIPT_DIR/native/t3code.bash"
+# shellcheck source=providers/native/herdr.bash
+source "$SCRIPT_DIR/native/herdr.bash"
 # shellcheck source=providers/native/gemini.bash
 source "$SCRIPT_DIR/native/gemini.bash"
 # shellcheck source=providers/native/antigravity.bash
@@ -1293,6 +1297,12 @@ fetch_provider() {
       ;;
     omp|oh-my-pi)
       fetch_omp_native
+      ;;
+    t3code|t3|t3-code)
+      fetch_t3code_native
+      ;;
+    herdr|herdr-app|herdr-core)
+      fetch_herdr_native
       ;;
     hermes)
       fetch_hermes_native

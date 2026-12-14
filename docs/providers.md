@@ -23,9 +23,9 @@ Every provider maps to exactly one coverage level. The level dictates what the w
 | --- | --- | --- |
 | **Quota** | Real `usedPercent` + reset window from a protocol/API. | `codex`, `copilot`, `antigravity`, `openrouter`, `zai`, `glm`, `fireworks` (with account ID), `commandcode`, `neuralwatt` (kWh subscription), `gemini` (Gemini CLI with a Code Assist Standard/Enterprise project), `ollama-cloud` (legacy session/weekly plans), `groq` (opt-in `GROQ_QUOTA_MODEL` probe), `opencode` (Zen mode), `xai` (Grok CLI / SuperGrok), `minimax` (Token Plan Subscription Key), `cursor`, `qwencloud` (Token Plan via the QwenCloud CLI) |
 | **Balance** | Remaining prepaid balance / credits in real currency, shown as the amount in the bar pill and card header (`isBalance`), in the neutral colour and without a usage bar unless the amount is measured against a cap (`hasLimit`). | `kimi`, `deepseek`, `xai` (Management API prepaid), `neuralwatt` (prepaid USD), `opencode-console` (prepaid USD against the last top-up), `cline` (credits), `ollama-cloud` (included monthly + purchased credits), `vercel` (AI Gateway credits), `openrouter` (**Key balance** or **Account credits** view) |
-| **Analytics** | Consumption counters (requests/tokens/neurons/cost) with no remaining-quota value, shown as the amount in the neutral colour and without a usage bar (`hasLimit: false`). | `cloudflare` (GraphQL), `9router`, `claude` (local), `pi` (local), `omp` (local), `ori` (local), `hermes` (local), `opencode` (local, default), `codex` (local, alongside its quota), `anthropic` and `openai` (Admin API month-to-date spend; a percentage only against an optional monthly budget) |
+| **Analytics** | Consumption counters (requests/tokens/neurons/cost) with no remaining-quota value, shown as the amount in the neutral colour and without a usage bar (`hasLimit: false`). | `cloudflare` (GraphQL), `9router`, `claude` (local), `pi` (local), `omp` (local), `t3code` (local), `ori` (local), `hermes` (local), `opencode` (local, default), `codex` (local, alongside its quota), `anthropic` and `openai` (Admin API month-to-date spend; a percentage only against an optional monthly budget) |
 | **Auth / configured** | Validates credentials with a read-only endpoint when possible; otherwise reports only that a credential is configured and states the limitation. No usage numbers. | `gemini` (API key only), `mistral`, `nvidia` (NGC key verification), `qwen`, `byteplus`, `groq` (without `GROQ_QUOTA_MODEL`), `cohere`, `replicate`, `together`, `minimax` (PAYG `sk-api-` key), `kilo`, `ai21` |
-| **Local runtime** | Local process / installed models. | `ollama`, `vertexai` (gcloud) |
+| **Local runtime** | Local process / installed models / live agent terminals. | `ollama`, `vertexai` (gcloud), `herdr` (agent status, no tokens) |
 | **Informational** | No public read-only API at all; the card just links to the dashboard. | `perplexity`, `kiro`, `warp`, `amp` |
 
 ## Provider kinds
@@ -37,7 +37,7 @@ color:
 | Kind | Providers | Meaning |
 | --- | --- | --- |
 | `provider` | everything else (default) | Standard API/account provider. |
-| `agent` | `pi`, `omp`, `ori` | Local coding-agent harness; telemetry only, no account quota. |
+| `agent` | `pi`, `omp`, `t3code`, `herdr`, `ori` | Local coding-agent harness; telemetry only, no account quota. |
 | `agent,provider` | `hermes` | Dual nature: agent harness **and** provider front; the card renders as "Agent · Provider". |
 | `gateway` | `9router` | Router that aggregates other providers behind one endpoint. |
 | `local` | `ollama` | Local runtime, no cloud account. |
@@ -355,6 +355,28 @@ The matrix below summarises the **authentication/billing surface** for every sup
 <td>local store</td>
 </tr>
 <tr>
+<td><code>t3code</code></td>
+<td>Local analytics</td>
+<td>local SQLite state (<code>~/.t3/userdata/statev2.sqlite</code>)</td>
+<td>✅ local tokens per turn, priced at list price — no quota API; the turns also count on the Claude, Codex and OpenCode cards</td>
+<td>—</td>
+<td>—</td>
+<td><code>T3CODE_HOME</code>, <code>AIOC_T3CODE_HOMES</code></td>
+<td>—</td>
+<td><a href="https://github.com/pingdotgg/t3code">pingdotgg/t3code</a></td>
+</tr>
+<tr>
+<td><code>herdr</code></td>
+<td>Local runtime</td>
+<td>local core registry (<code>~/.local/state/herdr-core/*/terminals.json</code>)</td>
+<td>✅ agents working, waiting for a person, done and idle; live terminals — Herdr records no tokens or cost</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td><a href="https://herdr.dev/core">herdr.dev/core</a></td>
+</tr>
+<tr>
 <td><code>ori</code></td>
 <td>Local analytics</td>
 <td>local session metadata (<code>~/.ori/global/.ori/logs/sessions</code>)</td>
@@ -630,6 +652,8 @@ upstream OpenRouter API quota. With the variable set, the real
 | `openai` | `openai-api` |
 | `vercel` | `ai-gateway` |
 | `omp` | `oh-my-pi` |
+| `t3code` | `t3`, `t3-code` |
+| `herdr` | `herdr-app`, `herdr-core` |
 
 ## Provider reference
 
@@ -1036,6 +1060,38 @@ Like pi it has no quota API, so its card is local telemetry only.
 | **Card** | Today and week in the bar pill; the expanded card adds the month, input, output, cache-read and reasoning tokens, usage events, sessions, a seven-day chart, top models and top projects. Readiness: the sessions directory or the `omp` command. |
 | **Adapter** | `fetch_omp_native` + `providers/get-local-analytics omp`, cached 120s. All transcripts are read in one `jq` pass; a malformed or truncated line is skipped. |
 
+### T3 Code (t3code)
+
+[T3 Code](https://t3.codes) drives Claude Code, Codex, OpenCode and other agents
+from one app and keeps every turn in its own state database. It has no quota
+API, so its card is local telemetry, like oh-my-pi.
+
+| | |
+| --- | --- |
+| **Source** | `$T3CODE_HOME/userdata/statev2.sqlite` (default `~/.t3`), opened read-only (T3 Code holds it in WAL mode). A machine that runs more than one T3 Code home (for example a background service and a desktop app, each locking its own) lists the extra homes in `AIOC_T3CODE_HOMES`, colon-separated; the card totals every home. Turns that ended in the last 32 days are read. |
+| **Fields read** | Per provider turn: `turnTokenUsage` (`inputTokens`, `outputTokens`, `cachedInputTokens`, `cacheCreationTokens`, `reasoningTokens`), the turn's model (or the run's model selection), its start and end times, the thread's `lineage.rootThreadId` and the project's workspace root. Never message text, prompts or credentials, and no network request beyond the shared price table. |
+| **Scope** | `turnTokenUsage` is the main agent's usage for the turn; its input count already includes cached and cache-creation input. What T3 Code keeps outside it (`otherUsage`) has no cache split or model, so it cannot be priced and is left out. A turn whose usage T3 Code marks unavailable records no tokens and adds nothing. A subagent or delegated thread counts toward the thread it started from. |
+| **Cost** | T3 Code records tokens, not money. Each turn is priced at its model's LiteLLM list price (the table Codex, oh-my-pi and Hermes use; `AIOC_NO_LITELLM=1` keeps the last snapshot): uncached input, cached input, cache creation and output at their own rates. Under a subscription this is what the same tokens would cost on the API, not a charge. A model with no list price, or a turn missing its input or output count, stays unknown (`—`), and a window containing one reports `—`. |
+| **Overlap** | T3 Code runs the real Claude, Codex and OpenCode tools, so the same turns also land in their own logs and on their cards. The card answers "what did I spend through T3 Code"; do not add it to those cards. |
+| **Bucketing** | Each turn is bucketed by the local calendar day it ended on (via `TZ`), or the day it started when it has no end. |
+| **Card** | Today and week in the bar pill; the expanded card adds the month, input, output, cache-read and reasoning tokens, turns (as usage events), sessions (root threads), a seven-day chart, top models and top projects. Readiness: the state database or the `t3code`/`t3` command. |
+| **Adapter** | `fetch_t3code_native` + `providers/get-local-analytics t3code`, cached 120s. One read-only SQLite query per home. |
+
+### Herdr (herdr)
+
+[Herdr](https://herdr.dev) (`herdr-app` and herdr-core, `hc`) keeps coding
+agents alive in persistent terminals. It records no tokens or cost, so its card
+is a Local runtime card: which agents are working and which need a person.
+
+| | |
+| --- | --- |
+| **Source** | Each core instance's registry, `${XDG_STATE_HOME:-~/.local/state}/herdr-core/<instance>/terminals.json`, which the core rewrites on every change, status reports included. The adapter never runs `hc`: any `hc` command starts a stopped core, which resumes every kept terminal. |
+| **Core state** | A running core holds an exclusive lock on `core.lock` in the same directory. The adapter looks the lock up in `/proc/locks` without taking it, so a stopped core is told apart from a running one; the terminals of a stopped core are not counted as live. |
+| **Fields read** | Per terminal: `state`, the OSC 7501 `status` (`state`, `app`, `kind`), `status_ms`, `turn`, `name`, `address`, `parent`, `cwd` and the `where` and `herdr.seen` labels. A terminal's command line can hold a task prompt, so `argv` is never read; neither is the status message. |
+| **Status** | Agents are live terminals whose program reports a status. `blocked` (a permission, question or sign-in) and `error` count as **Needs you**. `done` means a finished turn nobody looked at yet; once Herdr has shown it (`herdr.seen` equals the turn) it counts as idle, as in Herdr's own agent list. A word Herdr does not define counts as idle. |
+| **Card** | The bar pill shows working agents out of all agents, then how many need you, then live terminals (or **Core stopped**). The expanded card adds the counts per status and the agents most urgent first (needs you, done, working, idle), each with its program, folder or Herdr label, parent agent and how long it has been in that status. |
+| **Adapter** | `fetch_herdr_native`, read on every refresh (the registry is a small JSON file). Readiness: the state directory or the `herdr-core`, `hc` or `herdr-app` command. |
+
 ### Codex backend launch discipline
 
 Every `codex app-server` startup runs a marketplace refresh round; when an
@@ -1085,7 +1141,7 @@ Beyond the per-provider adapters, `providers/` ships these utilities:
 
 ## Direct tests
 
-Every provider is covered by `providers/get-provider-health`. Most providers also have a normalized `providers/get-<id>-usage` entrypoint; use the dispatcher for Claude, `providers/get-pi-analytics` for pi and `providers/get-local-analytics omp` for oh-my-pi's expanded card. Examples:
+Every provider is covered by `providers/get-provider-health`. Most providers also have a normalized `providers/get-<id>-usage` entrypoint; use the dispatcher for Claude, `providers/get-pi-analytics` for pi and `providers/get-local-analytics omp` and `providers/get-local-analytics t3code` for the oh-my-pi and T3 Code expanded cards. Examples:
 
 ```bash
 ./providers/get-codex-usage | jq .
@@ -1093,6 +1149,8 @@ Every provider is covered by `providers/get-provider-health`. Most providers als
 AIOC_OPENROUTER_VIEW=account ./providers/get-openrouter-usage | jq .
 ./providers/get-ori-usage | jq .
 ./providers/get-omp-usage | jq .
+./providers/get-t3code-usage | jq .
+./providers/get-herdr-usage | jq .
 ./providers/get-ollama-usage | jq .
 ./providers/get-xai-usage | jq .
 ./providers/get-kimi-usage | jq .

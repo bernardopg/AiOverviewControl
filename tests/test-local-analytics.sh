@@ -6,6 +6,8 @@ trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home" XDG_CACHE_HOME="$TMP/cache" XDG_DATA_HOME="$TMP/data"
 export CODEX_HOME="$TMP/codex" OPENCODE_DATA_DIR="$TMP/opencode"
 export OPENCODE_USAGE_SOURCE=local TZ=UTC
+# The suite may run inside T3 Code, which exports its own home.
+unset T3CODE_HOME AIOC_T3CODE_HOMES
 PI_SESSIONS="$HOME/.pi/agent/sessions/project"
 mkdir -p "$CODEX_HOME/sessions" "$CODEX_HOME/archived_sessions" "$OPENCODE_DATA_DIR" "$PI_SESSIONS"
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -245,6 +247,107 @@ rm -rf "$XDG_DATA_HOME/omp" "$HOME/.omp" "$cache/litellm-prices.json" "$cache/lo
 bash "$ROOT/providers/get-local-analytics" omp \
   | check '.error == "oh-my-pi local sessions not found"' 'omp missing source is not served from cache'
 bash "$ROOT/providers/get-provider-health" omp | check '.[0].status == "missing" or .[0].evidence.kind == "cli"' 'omp health without sessions'
+unset AIOC_NO_LITELLM
+
+# T3 Code: one row per provider turn from its state database. A subagent
+# thread counts toward its root thread; the model falls back to the turn's
+# model list, then to the run's model selection; a turn without usage, outside
+# the 32-day window or with a broken payload adds nothing, and a turn missing
+# its output count keeps its tokens but has an unknown cost.
+export AIOC_NO_LITELLM=1
+cache="$XDG_CACHE_HOME/AiOverviewControl"
+t3_schema="
+CREATE TABLE orchestration_v2_projection_provider_turns(provider_turn_id TEXT PRIMARY KEY, thread_id TEXT, run_attempt_id TEXT,
+  status TEXT, started_at TEXT, completed_at TEXT, payload_json TEXT);
+CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY, project_id TEXT, payload_json TEXT);
+CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY, workspace_root TEXT);
+CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT PRIMARY KEY, run_id TEXT);
+CREATE TABLE orchestration_v2_projection_runs(run_id TEXT PRIMARY KEY, payload_json TEXT);"
+t3_now="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+t3_yesterday="$(date -u -d '-1 day' +%Y-%m-%dT%H:%M:%S.000Z)"
+t3_old="$(date -u -d '-40 days' +%Y-%m-%dT%H:%M:%S.000Z)"
+bash "$ROOT/providers/get-provider-usage" t3code \
+  | check '.[0].source == "t3code-local" and (.[0].error.message | contains("not found"))' 't3code missing state card'
+mkdir -p "$HOME/.t3/userdata"
+sqlite3 "$HOME/.t3/userdata/statev2.sqlite" "$t3_schema
+INSERT INTO projection_projects VALUES('p1','/work/a');
+INSERT INTO orchestration_v2_projection_threads VALUES('t1','p1','{}');
+INSERT INTO orchestration_v2_projection_threads VALUES('t2','p1','{\"lineage\":{\"rootThreadId\":\"t1\",\"relationshipToParent\":\"subagent\"}}');
+INSERT INTO orchestration_v2_projection_run_attempts VALUES('att-c','run-c');
+INSERT INTO orchestration_v2_projection_runs VALUES('run-c','{\"modelSelection\":{\"model\":\"run-model\"}}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('a','t1',NULL,'completed','$t3_now','$t3_now',
+  '{\"model\":\"claude-x\",\"turnTokenUsage\":{\"usageStatus\":\"complete\",\"inputTokens\":1000,\"cachedInputTokens\":600,\"cacheCreationTokens\":100,\"outputTokens\":50,\"reasoningTokens\":10,\"otherUsage\":{\"inputTokens\":9999,\"outputTokens\":9}}}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('b','t2',NULL,'running','$t3_now',NULL,
+  '{\"turnTokenUsage\":{\"usageStatus\":\"complete\",\"models\":[\"gpt-x\"],\"inputTokens\":200,\"cachedInputTokens\":100,\"outputTokens\":20}}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('c','t1','att-c','failed','$t3_now','$t3_now',
+  '{\"turnTokenUsage\":{\"usageStatus\":\"partial\",\"inputTokens\":300}}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('d','t1',NULL,'failed','$t3_now','$t3_now',
+  '{\"model\":\"claude-x\",\"turnTokenUsage\":{\"usageStatus\":\"unavailable\"}}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('e','t1',NULL,'completed','$t3_yesterday','$t3_yesterday',
+  '{\"model\":\"claude-x\",\"turnTokenUsage\":{\"inputTokens\":10,\"outputTokens\":5}}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('f','t1',NULL,'completed','$t3_old','$t3_old',
+  '{\"model\":\"claude-x\",\"turnTokenUsage\":{\"inputTokens\":7000,\"outputTokens\":7000}}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('g','t1',NULL,'cancelled','$t3_now','$t3_now','{\"model\":\"claude-x\"}');
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('h','t1',NULL,'completed','$t3_now','$t3_now','not json');
+"
+result="$(bash "$ROOT/providers/get-local-analytics" t3code)"
+printf '%s' "$result" | check '.today.tokens == 1570 and .today.calls == 3 and .today.sessions == 1 and .today.cost == null
+  and .today.input == 1500 and .today.output == 70 and .today.cacheRead == 700 and .today.reasoning == 10' \
+  't3code today counts turns, subagent threads toward their root, main-agent usage only'
+printf '%s' "$result" | check '.week.tokens == 1585 and .days[5].tokens == 15 and .days[6].tokens == 1570 and .month.tokens >= 1570' \
+  't3code buckets each turn by its own day and skips turns outside the window'
+printf '%s' "$result" | check '(.topModels | map({(.model): .tokens}) | add) == {"claude-x": 1065, "run-model": 300, "gpt-x": 220}
+  and .topProjects[0].cwd == "/work/a" and .topProjects[0].tokens == 1585' 't3code model fallbacks and project attribution'
+[ -f "$cache/local-analytics-t3code-cache.json" ] || fail 't3code analytics cache written'
+bash "$ROOT/providers/get-provider-usage" t3code \
+  | check '.[0].provider == "t3code" and .[0].source == "t3code-local" and .[0].error == null and .[0].usage.primary.hasLimit == false
+    and .[0].usage.primary.displayValue == "1.6K tok" and .[0].usage.secondary.displayValue == "1.6K tok"' 't3code card shows tokens alone when a cost is unknown'
+bash "$ROOT/providers/get-provider-usage" t3 | check '.[0].provider == "t3code"' 't3code alias t3 routes'
+bash "$ROOT/providers/get-provider-usage" t3-code | check '.[0].provider == "t3code"' 't3code alias t3-code routes'
+bash "$ROOT/providers/get-provider-health" t3code \
+  | check '.[0].status == "ready" and .[0].evidence.kind == "local" and .[0].evidence.label == "~/.t3/userdata/statev2.sqlite"' 't3code health evidence'
+# List prices: uncached input, cached input, cache creation and output each at
+# their own rate; the incomplete turn keeps the window total unknown.
+jq -n --arg today "$(date +%Y-%m-%d)" '{updated: $today, models: {"claude-x": [0.001, 0.002, 0.0001, 0.0005], "gpt-x": [0.01, 0.02, 0.001, 0], "run-model": [1, 1, 1, 1]}}' \
+  >"$cache/litellm-prices.json"
+rm -f "$cache/local-analytics-t3code-cache.json"
+result="$(bash "$ROOT/providers/get-local-analytics" t3code)"
+printf '%s' "$result" | check '(.topModels | map({(.model): (if .cost == null then null else (.cost * 1000 | round) end)}) | add)
+  == {"claude-x": 530, "gpt-x": 1500, "run-model": null} and .today.cost == null and (.days[5].cost * 1000 | round) == 20' 't3code list-price cost'
+# shellcheck disable=SC2016 # "$0.02" is literal output, not an expansion
+bash "$ROOT/providers/get-provider-usage" t3code \
+  | check '.[0].usage.primary.displayValue == "1.6K tok" and .[0].usage.secondary.displayValue == "1.6K tok"' 't3code card keeps an unknown week'
+# A second home (a desktop app next to a background service) adds its turns;
+# turn and thread ids only identify a turn inside one home, and a home listed
+# twice counts once. The new source list is not served from the old cache.
+mkdir -p "$TMP/t3b/userdata"
+sqlite3 "$TMP/t3b/userdata/statev2.sqlite" "$t3_schema
+INSERT INTO orchestration_v2_projection_provider_turns VALUES('a','t1',NULL,'completed','$t3_now','$t3_now',
+  '{\"model\":\"claude-x\",\"turnTokenUsage\":{\"inputTokens\":5,\"outputTokens\":5}}');"
+AIOC_T3CODE_HOMES="$TMP/t3b/:$HOME/.t3:$TMP/none" bash "$ROOT/providers/get-local-analytics" t3code \
+  | check '.today.tokens == 1580 and .today.sessions == 2 and .today.calls == 4' 't3code extra homes'
+mv "$HOME/.t3" "$HOME/.t3.off"
+AIOC_T3CODE_HOMES="$TMP/t3b" bash "$ROOT/providers/get-provider-health" t3code \
+  | check ".[0].status == \"ready\" and .[0].evidence.label == \"$TMP/t3b/userdata/statev2.sqlite\"" 't3code health finds an extra home'
+T3CODE_HOME="$TMP/t3b" bash "$ROOT/providers/get-local-analytics" t3code | check '.today.tokens == 10' 't3code honours T3CODE_HOME'
+mv "$HOME/.t3.off" "$HOME/.t3"
+# A database T3 Code cannot have written is an error card, not empty telemetry.
+mkdir -p "$TMP/t3bad/userdata"
+sqlite3 "$TMP/t3bad/userdata/statev2.sqlite" "CREATE TABLE unrelated(id TEXT);"
+T3CODE_HOME="$TMP/t3bad" bash "$ROOT/providers/get-provider-usage" t3code \
+  | check '.[0].source == "t3code-local" and (.[0].error.message | contains("could not be read"))' 't3code unreadable database card'
+T3CODE_HOME="$TMP/t3bad" bash "$ROOT/providers/get-local-analytics" t3code \
+  | check '.error | contains("could not be read")' 't3code unreadable database error'
+# Without sqlite3 the adapter says so instead of reporting empty telemetry.
+mkdir -p "$TMP/nosqlite"
+for tool in bash jq date mktemp rm mv mkdir dirname cat; do ln -sf "$(command -v "$tool")" "$TMP/nosqlite/$tool"; done
+rm -f "$cache/local-analytics-t3code-cache.json"
+PATH="$TMP/nosqlite" bash "$ROOT/providers/get-local-analytics" t3code \
+  | check '.error == "sqlite3 is required for T3 Code telemetry"' 't3code without sqlite3'
+rm -rf "$HOME/.t3" "$TMP/t3b" "$TMP/t3bad" "$cache/litellm-prices.json" "$cache/local-analytics-t3code-cache.json"
+bash "$ROOT/providers/get-local-analytics" t3code \
+  | check '.error == "T3 Code local state not found"' 't3code missing source is not served from cache'
+bash "$ROOT/providers/get-provider-health" t3code | check '.[0].status == "missing" or .[0].evidence.kind == "cli"' 't3code health without state'
 unset AIOC_NO_LITELLM
 
 echo 'OK: local harness analytics and cost semantics'

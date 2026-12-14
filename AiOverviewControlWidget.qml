@@ -175,12 +175,13 @@ PluginComponent {
     property string piAnalyticsScript: _pluginDir + "/providers/get-pi-analytics"
     readonly property var piStats: piReader.snapshot
     readonly property var ompStats: ompReader.snapshot
+    readonly property var t3codeStats: t3codeReader.snapshot
     property string hermesAnalyticsScript: _pluginDir + "/providers/get-hermes-analytics"
     readonly property var hermesStats: hermesReader.snapshot
     // Hosted model providers first; the trailing group collects local and
     // non-provider tooling (self-hosted inference, gateways/routers, agent
     // harness analytics) so the picker keeps them visually separated.
-    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "opencode-console", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "omp", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
+    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "opencode-console", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "omp", "t3code", "herdr", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
 
     readonly property var selectedProviders: {
         const parts = providerSelection.split(",");
@@ -539,6 +540,10 @@ PluginComponent {
             "paid balance": ["window.paid_balance", "Paid balance"],
             "voucher / cash": ["window.voucher_cash", "Voucher / Cash"],
             "running now": ["window.running_now", "Running now"],
+            "working agents": ["window.working_agents", "Working agents"],
+            "needs you": ["window.needs_you", "Needs you"],
+            "live terminals": ["window.live_terminals", "Live terminals"],
+            "core stopped": ["window.core_stopped", "Core stopped"],
             "prepaid credits": ["window.prepaid_credits", "Prepaid credits"],
             "account": ["window.account", "Account"],
             "premium requests": ["window.premium_requests", "Premium requests"],
@@ -640,6 +645,8 @@ PluginComponent {
             copilot: "Copilot",
             pi: "pi",
             omp: "oh-my-pi",
+            t3code: "T3 Code",
+            herdr: "Herdr",
             ori: "Ori",
             hermes: "Hermes",
             antigravity: "Antigravity",
@@ -721,7 +728,11 @@ PluginComponent {
             "anthropic-api": "anthropic",
             "openai-api": "openai",
             "ai-gateway": "vercel",
-            "oh-my-pi": "omp"
+            "oh-my-pi": "omp",
+            t3: "t3code",
+            "t3-code": "t3code",
+            "herdr-app": "herdr",
+            "herdr-core": "herdr"
         };
         const normalized = normalizeProviderId(providerId);
         return aliases[normalized] || normalized;
@@ -1142,8 +1153,10 @@ PluginComponent {
             return Theme.success;
         if (providerId === "copilot")
             return Theme.primary;
-        if (providerId === "pi" || providerId === "omp" || providerId === "ori")
+        if (providerId === "pi" || providerId === "omp" || providerId === "t3code" || providerId === "ori")
             return Theme.success;
+        if (providerId === "herdr")
+            return Theme.primary;
         if (providerId === "hermes")
             return Theme.primary;
         if (isAntigravityProvider(providerId))
@@ -1207,8 +1220,8 @@ PluginComponent {
 
     // Provider taxonomy for cards, hero and pickers. Most entries are plain
     // hosted model providers ("provider", the silent default). Local tooling
-    // gets explicit kinds: "agent" for coding-agent harness analytics (pi, omp —
-    // no quota API of its own), "gateway" for routers that front other
+    // gets explicit kinds: "agent" for coding-agent harnesses (pi, omp, T3 Code,
+    // Herdr — no quota API of their own), "gateway" for routers that front other
     // providers (9Router), "local" for self-hosted inference (Ollama). A
     // Hermes-style entry that is both an agent manager and a provider can
     // combine roles ("agent,provider") and renders as "Agent · Provider".
@@ -1217,6 +1230,12 @@ PluginComponent {
             pi: "agent",
             omp: "agent",
             "oh-my-pi": "agent",
+            t3code: "agent",
+            t3: "agent",
+            "t3-code": "agent",
+            herdr: "agent",
+            "herdr-app": "agent",
+            "herdr-core": "agent",
             ori: "agent",
             hermes: "agent,provider",
             "9router": "gateway",
@@ -1798,6 +1817,8 @@ PluginComponent {
             copilot: "https://github.com/settings/copilot/features",
             pi: "",
             omp: "",
+            t3code: "",
+            herdr: "",
             ori: "https://openrouter.ai/activity",
             hermes: "https://portal.nousresearch.com",
             antigravity: "",
@@ -2369,6 +2390,8 @@ PluginComponent {
             piReader.refresh();
         if (root.selectedProviders.indexOf("omp") >= 0 || root.selectedProviders.indexOf("oh-my-pi") >= 0)
             ompReader.refresh();
+        if (["t3code", "t3", "t3-code"].some(id => root.selectedProviders.indexOf(id) >= 0))
+            t3codeReader.refresh();
         if (root.selectedProviders.indexOf("codex") >= 0)
             codexReader.refresh();
         if (root.selectedProviders.indexOf("opencode") >= 0)
@@ -2438,6 +2461,7 @@ PluginComponent {
     AnalyticsReaderHost { id: codexReader; providerId: "codex" }
     AnalyticsReaderHost { id: opencodeReader; providerId: "opencode" }
     AnalyticsReaderHost { id: ompReader; providerId: "omp" }
+    AnalyticsReaderHost { id: t3codeReader; providerId: "t3code" }
 
     AnalyticsReaderHost {
         id: nineReader
