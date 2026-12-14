@@ -6,8 +6,9 @@ trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home" XDG_CACHE_HOME="$TMP/cache" XDG_DATA_HOME="$TMP/data"
 export CODEX_HOME="$TMP/codex" OPENCODE_DATA_DIR="$TMP/opencode"
 export OPENCODE_USAGE_SOURCE=local TZ=UTC
-# The suite may run inside T3 Code, which exports its own home.
-unset T3CODE_HOME AIOC_T3CODE_HOMES
+# The suite may run inside T3 Code, which exports its own home, or with a
+# Goose or Factory Droid home pointed elsewhere.
+unset T3CODE_HOME AIOC_T3CODE_HOMES GOOSE_PATH_ROOT FACTORY_HOME_OVERRIDE
 PI_SESSIONS="$HOME/.pi/agent/sessions/project"
 mkdir -p "$CODEX_HOME/sessions" "$CODEX_HOME/archived_sessions" "$OPENCODE_DATA_DIR" "$PI_SESSIONS"
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -348,6 +349,191 @@ rm -rf "$HOME/.t3" "$TMP/t3b" "$TMP/t3bad" "$cache/litellm-prices.json" "$cache/
 bash "$ROOT/providers/get-local-analytics" t3code \
   | check '.error == "T3 Code local state not found"' 't3code missing source is not served from cache'
 bash "$ROOT/providers/get-provider-health" t3code | check '.[0].status == "missing" or .[0].evidence.kind == "cli"' 't3code health without state'
+unset AIOC_NO_LITELLM
+
+
+# Goose: one row per model call from the usage ledger of its session database.
+# A subagent session counts toward the session that started it (a parent that
+# is gone, or a parent cycle, leaves a session on its own); a call with no
+# model takes the session's model; a recorded cost is kept, a zero or missing
+# one is priced at list price; input already includes cached input.
+export AIOC_NO_LITELLM=1
+cache="$XDG_CACHE_HOME/AiOverviewControl"
+goose_db="$XDG_DATA_HOME/goose/sessions/sessions.db"
+goose_schema="
+CREATE TABLE sessions(id TEXT PRIMARY KEY, working_dir TEXT NOT NULL, provider_name TEXT,
+  model_config_json TEXT, parent_session_id TEXT, session_type TEXT NOT NULL DEFAULT 'user');
+CREATE TABLE usage_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, created_timestamp INTEGER NOT NULL,
+  model TEXT, input_tokens INTEGER, output_tokens INTEGER, total_tokens INTEGER, cache_read_tokens INTEGER,
+  cache_write_tokens INTEGER, cost REAL, cost_source TEXT, is_compaction INTEGER DEFAULT 0);"
+goose_now="$(date +%s)"
+goose_yesterday=$((goose_now - 86400))
+goose_old=$((goose_now - 40 * 86400))
+bash "$ROOT/providers/get-provider-usage" goose \
+  | check '.[0].source == "goose-local" and (.[0].error.message | contains("not found"))' 'goose missing database card'
+mkdir -p "$(dirname "$goose_db")"
+sqlite3 "$goose_db" "$goose_schema
+INSERT INTO sessions VALUES('s1','/work/g','anthropic','{\"model_name\":\"claude-g\"}',NULL,'user');
+INSERT INTO sessions VALUES('s2','/work/g','openai','{\"model_name\":\"gpt-g\"}','s1','sub_agent');
+INSERT INTO sessions VALUES('s3','/work/h','ollama','not json','gone','user');
+INSERT INTO sessions VALUES('s4','/work/h','ollama',NULL,'s5','sub_agent');
+INSERT INTO sessions VALUES('s5','/work/h','ollama',NULL,'s4','sub_agent');
+INSERT INTO usage_ledger VALUES(1,'s1',$goose_now,'claude-g',1000,50,1050,600,100,NULL,'estimated',0);
+INSERT INTO usage_ledger VALUES(2,'s2',$goose_now,'gpt-g',200,20,220,100,0,0.5,'provider_reported',0);
+INSERT INTO usage_ledger VALUES(3,'s1',$goose_now,NULL,300,NULL,NULL,NULL,NULL,NULL,'carried_forward',0);
+INSERT INTO usage_ledger VALUES(4,'s1',$goose_yesterday,'claude-g',10,5,15,0,0,0,'estimated',1);
+INSERT INTO usage_ledger VALUES(5,'s1',$goose_old,'claude-g',7000,7000,14000,0,0,NULL,'estimated',0);
+INSERT INTO usage_ledger VALUES(6,'s3',$goose_now,'local-q',0,0,0,0,0,NULL,'estimated',0);
+INSERT INTO usage_ledger VALUES(7,'s3',$goose_now,'local-q',40,10,50,NULL,NULL,NULL,'estimated',0);
+INSERT INTO usage_ledger VALUES(8,'s4',$goose_now,'',5,5,NULL,NULL,NULL,NULL,'estimated',0);"
+result="$(bash "$ROOT/providers/get-local-analytics" goose)"
+printf '%s' "$result" | check '.today.tokens == 1630 and .today.calls == 5 and .today.sessions == 3 and .today.cost == null
+  and .today.input == 1545 and .today.output == 85 and .today.cacheRead == 700 and .today.reasoning == 0' \
+  'goose today counts ledger calls, subagents toward their root, cycles on their own'
+printf '%s' "$result" | check '.week.tokens == 1645 and .days[5].tokens == 15 and .days[6].tokens == 1630' \
+  'goose buckets each call by its own day and skips calls outside the window'
+printf '%s' "$result" | check '(.topModels | map({(.model): .tokens}) | add)
+  == {"anthropic/claude-g": 1365, "openai/gpt-g": 220, "ollama/local-q": 50, "ollama/unknown": 10}
+  and (.topProjects | map({(.cwd): .tokens}) | add) == {"/work/g": 1585, "/work/h": 60}' 'goose model fallbacks and project attribution'
+printf '%s' "$result" | check '(.topModels[] | select(.model == "openai/gpt-g") | .cost) == 0.5' 'goose keeps a recorded cost offline'
+[ -f "$cache/local-analytics-goose-cache.json" ] || fail 'goose analytics cache written'
+bash "$ROOT/providers/get-provider-usage" goose \
+  | check '.[0].provider == "goose" and .[0].source == "goose-local" and .[0].error == null and .[0].usage.primary.hasLimit == false
+    and .[0].usage.primary.displayValue == "1.6K tok"' 'goose card shows tokens alone when a cost is unknown'
+bash "$ROOT/providers/get-provider-usage" goose-cli | check '.[0].provider == "goose"' 'goose alias goose-cli routes'
+bash "$ROOT/providers/get-provider-health" goose \
+  | check ".[0].status == \"ready\" and .[0].evidence.kind == \"local\" and .[0].evidence.label == \"$goose_db\"" 'goose health evidence'
+# List prices: uncached input, cached input, cache writes and output at their
+# own rates; the call with no output count keeps the window unknown.
+jq -n --arg today "$(date +%Y-%m-%d)" '{updated: $today, models: {"claude-g": [0.001, 0.002, 0.0001, 0.0005], "gpt-g": [1, 1, 1, 1]}}' \
+  >"$cache/litellm-prices.json"
+rm -f "$cache/local-analytics-goose-cache.json"
+result="$(bash "$ROOT/providers/get-local-analytics" goose)"
+printf '%s' "$result" | check '(.topModels | map({(.model): (if .cost == null then null else (.cost * 1000 | round) end)}) | add)
+  == {"anthropic/claude-g": null, "openai/gpt-g": 500, "ollama/local-q": null, "ollama/unknown": null}
+  and (.days[5].cost * 1000 | round) == 20 and .today.cost == null' 'goose list-price cost'
+sqlite3 "$goose_db" "DELETE FROM usage_ledger WHERE id IN (3, 7, 8);"
+rm -f "$cache/local-analytics-goose-cache.json"
+result="$(bash "$ROOT/providers/get-local-analytics" goose)"
+printf '%s' "$result" | check '(.today.cost * 1000 | round) == 1010 and (.week.cost * 1000 | round) == 1030' 'goose priced window total'
+# shellcheck disable=SC2016 # "$1.01" is literal output, not an expansion
+bash "$ROOT/providers/get-provider-usage" goose | check '.[0].usage.primary.displayValue == "$1.01 · 1.3K tok"' 'goose card shows cost and tokens'
+# GOOSE_PATH_ROOT moves the data directory to <root>/data when it is absolute;
+# a relative root is ignored, as Goose does.
+mkdir -p "$TMP/groot/data/sessions"
+sqlite3 "$TMP/groot/data/sessions/sessions.db" "$goose_schema
+INSERT INTO sessions VALUES('r1','/work/r','anthropic',NULL,NULL,'user');
+INSERT INTO usage_ledger VALUES(1,'r1',$goose_now,'claude-g',4,3,7,0,0,NULL,'estimated',0);"
+GOOSE_PATH_ROOT="$TMP/groot/" bash "$ROOT/providers/get-local-analytics" goose | check '.today.tokens == 7' 'goose honours GOOSE_PATH_ROOT'
+GOOSE_PATH_ROOT="$TMP/groot" bash "$ROOT/providers/get-provider-health" goose \
+  | check ".[0].evidence.label == \"$TMP/groot/data/sessions/sessions.db\"" 'goose health follows GOOSE_PATH_ROOT'
+GOOSE_PATH_ROOT="relative" bash "$ROOT/providers/get-local-analytics" goose | check '.today.tokens == 1270' 'goose ignores a relative GOOSE_PATH_ROOT'
+# A database from before the usage ledger asks for an update; one Goose cannot
+# have written is an error card, not empty telemetry.
+mkdir -p "$TMP/gold/data/sessions" "$TMP/gbad/data/sessions"
+sqlite3 "$TMP/gold/data/sessions/sessions.db" "CREATE TABLE sessions(id TEXT PRIMARY KEY, working_dir TEXT);"
+GOOSE_PATH_ROOT="$TMP/gold" bash "$ROOT/providers/get-local-analytics" goose \
+  | check '.error == "Goose database has no usage ledger (update Goose)"' 'goose database without a ledger'
+GOOSE_PATH_ROOT="$TMP/gold" bash "$ROOT/providers/get-provider-usage" goose \
+  | check '.[0].source == "goose-local" and (.[0].error.message | contains("update Goose to 1.42"))' 'goose card asks for an update'
+printf 'not a database' >"$TMP/gbad/data/sessions/sessions.db"
+GOOSE_PATH_ROOT="$TMP/gbad" bash "$ROOT/providers/get-provider-usage" goose \
+  | check '.[0].source == "goose-local" and (.[0].error.message | contains("could not be read"))' 'goose unreadable database card'
+sqlite3 "$TMP/gbad/data/sessions/sessions.db.ok" "$goose_schema"
+mv "$TMP/gbad/data/sessions/sessions.db.ok" "$TMP/gbad/data/sessions/sessions.db"
+sqlite3 "$TMP/gbad/data/sessions/sessions.db" "DROP TABLE sessions; CREATE TABLE sessions(id TEXT PRIMARY KEY);"
+GOOSE_PATH_ROOT="$TMP/gbad" bash "$ROOT/providers/get-local-analytics" goose \
+  | check '.error | contains("could not be read")' 'goose unsupported schema error'
+rm -f "$cache/local-analytics-goose-cache.json"
+PATH="$TMP/nosqlite" bash "$ROOT/providers/get-local-analytics" goose \
+  | check '.error == "sqlite3 is required for Goose telemetry"' 'goose without sqlite3'
+rm -rf "$XDG_DATA_HOME/goose" "$TMP/groot" "$TMP/gold" "$TMP/gbad" "$cache/litellm-prices.json" "$cache/local-analytics-goose-cache.json"
+bash "$ROOT/providers/get-local-analytics" goose \
+  | check '.error == "Goose local sessions not found"' 'goose missing source is not served from cache'
+bash "$ROOT/providers/get-provider-health" goose | check '.[0].status == "missing" or .[0].evidence.kind == "cli"' 'goose health without a database'
+unset AIOC_NO_LITELLM
+
+# Factory Droid: running totals per session from <id>.settings.json, split by
+# model and bucketed by the day the file last changed. A parent folds its
+# subagents into inclusiveTokenUsage, so a child listed there is skipped; a
+# file without byModel counts under its model; a BYOK model is named from
+# ~/.factory/settings.json; input excludes cached input; thinking is part of
+# output. A damaged file is skipped, and the custom model's key never leaks.
+export AIOC_NO_LITELLM=1
+droid_dir="$HOME/.factory/sessions/-work-d"
+bash "$ROOT/providers/get-provider-usage" droid \
+  | check '.[0].source == "droid-local" and (.[0].error.message | contains("not found"))' 'droid missing sessions card'
+mkdir -p "$droid_dir" "$HOME/.factory/sessions/-work-e"
+jq -n '{customModels: [{model: "real-model", displayName: "Mine", apiKey: "SECRET-KEY", baseUrl: "https://example.invalid"},
+  {id: "custom:Other-7", model: "other-real", displayName: "Other", apiKey: "SECRET-KEY"}, "junk", {displayName: "NoModel"}]}' \
+  >"$HOME/.factory/settings.json"
+jq -cnj '{model: "claude-d", tokenUsage: {inputTokens: 1, outputTokens: 1},
+  inclusiveTokenUsage: {inputTokens: 125, outputTokens: 30, cacheReadTokens: 300, cacheCreationTokens: 50, thinkingTokens: 5,
+    byModel: {"claude-d": {inputTokens: 100, outputTokens: 20, cacheReadTokens: 300, cacheCreationTokens: 50, thinkingTokens: 5, modelCalls: 2},
+      "custom:Mine-0": {inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 0, thinkingTokens: 0, modelCalls: 1},
+      "custom:Other-7": {inputTokens: 15, outputTokens: 5, modelCalls: 1}, "custom:Gone-3": {inputTokens: 2, outputTokens: 2, modelCalls: 1}}},
+  childInclusiveTokenUsageBySessionId: {B: {inputTokens: 1000, outputTokens: 1000}}}' >"$droid_dir/A.settings.json"
+jq -cn '{type: "session_start", id: "A", title: "private prompt text", cwd: "/work/d"}' >"$droid_dir/A.jsonl"
+printf '{"type":"message","message":{"role":"user","content":"private prompt text"}}\n' >>"$droid_dir/A.jsonl"
+jq -cnj '{model: "claude-d", tokenUsage: {inputTokens: 1000, outputTokens: 1000}}' >"$droid_dir/B.settings.json"
+jq -cnj '{model: "gpt-d", tokenUsage: {inputTokens: 40, outputTokens: 10, thinkingTokens: 4}}' >"$droid_dir/C.settings.json"
+touch -d '-1 day' "$droid_dir/C.settings.json"
+jq -cnj '{model: "claude-d", tokenUsage: {inputTokens: 0, outputTokens: 0}}' >"$droid_dir/D.settings.json"
+jq -cnj '{model: "claude-d", tokenUsage: {inputTokens: 7000, outputTokens: 7000}}' >"$droid_dir/E.settings.json"
+touch -d '-40 days' "$droid_dir/E.settings.json"
+printf '{"model": "claude-d", "tokenUsage": {"inputTo' >"$HOME/.factory/sessions/-work-e/F.settings.json"
+jq -cnj '{model: "claude-d"}' >"$HOME/.factory/sessions/-work-e/G.settings.json"
+jq -cnj '{model: "claude-d", tokenUsage: {inputTokens: 900, outputTokens: 900}}' >"$HOME/.factory/sessions/-work-e/H.settings.json.bak"
+result="$(bash "$ROOT/providers/get-local-analytics" droid)"
+grep -q 'SECRET-KEY\|private prompt' <<<"$result" && fail 'droid output leaks a key or prompt text'
+printf '%s' "$result" | check '.today.tokens == 509 and .today.calls == 5 and .today.sessions == 1 and .today.cost == null
+  and .today.input == 127 and .today.output == 32 and .today.cacheRead == 300 and .today.reasoning == 5' \
+  'droid today uses inclusive usage per model and skips folded subagents'
+printf '%s' "$result" | check '.week.tokens == 559 and .days[5].tokens == 50 and .days[5].reasoning == 4 and .days[5].calls == 0' \
+  'droid buckets a session by the day its file last changed and skips old files'
+printf '%s' "$result" | check '(.topModels | map({(.model): .tokens}) | add)
+  == {"claude-d": 470, "real-model": 15, "other-real": 20, "Gone-3": 4, "gpt-d": 50}
+  and .topProjects == [.topProjects[0]] and .topProjects[0].cwd == "/work/d" and .topProjects[0].tokens == 509' \
+  'droid BYOK model names and project attribution'
+[ -f "$cache/local-analytics-droid-cache.json" ] || fail 'droid analytics cache written'
+bash "$ROOT/providers/get-provider-usage" droid \
+  | check '.[0].provider == "droid" and .[0].source == "droid-local" and .[0].error == null and .[0].usage.primary.hasLimit == false
+    and .[0].usage.primary.displayValue == "509 tok" and .[0].usage.secondary.displayValue == "559 tok"' 'droid card shows tokens alone when a cost is unknown'
+bash "$ROOT/providers/get-provider-usage" factory | check '.[0].provider == "droid"' 'droid alias factory routes'
+bash "$ROOT/providers/get-provider-usage" factory-droid | check '.[0].provider == "droid"' 'droid alias factory-droid routes'
+bash "$ROOT/providers/get-provider-health" droid \
+  | check '.[0].status == "ready" and .[0].evidence.kind == "local" and .[0].evidence.label == "~/.factory/sessions"' 'droid health evidence'
+# List prices: every bucket at its own rate, since input is already uncached.
+jq -n --arg today "$(date +%Y-%m-%d)" '{updated: $today, models: {"claude-d": [0.001, 0.002, 0.0001, 0.0005], "gpt-d": [0.01, 0.02, 0, 0]}}' \
+  >"$cache/litellm-prices.json"
+rm -f "$cache/local-analytics-droid-cache.json"
+result="$(bash "$ROOT/providers/get-local-analytics" droid)"
+printf '%s' "$result" | check '(.topModels | map({(.model): (if .cost == null then null else (.cost * 1000 | round) end)}) | add)
+  == {"claude-d": 195, "real-model": null, "other-real": null, "Gone-3": null, "gpt-d": 600}
+  and (.days[5].cost * 1000 | round) == 600 and .today.cost == null' 'droid list-price cost'
+# Without a readable settings file the BYOK keys keep their own names.
+printf '{' >"$HOME/.factory/settings.json"
+rm -f "$cache/local-analytics-droid-cache.json"
+bash "$ROOT/providers/get-local-analytics" droid | check '[.topModels[].model] | index("Mine-0") != null' 'droid unreadable settings keeps BYOK names'
+# FACTORY_HOME_OVERRIDE replaces the home Droid starts from.
+mkdir -p "$TMP/fhome/.factory/sessions/x"
+jq -cnj '{model: "claude-d", tokenUsage: {inputTokens: 4, outputTokens: 3}}' >"$TMP/fhome/.factory/sessions/x/Z.settings.json"
+FACTORY_HOME_OVERRIDE="$TMP/fhome" bash "$ROOT/providers/get-local-analytics" droid | check '.today.tokens == 7' 'droid honours FACTORY_HOME_OVERRIDE'
+FACTORY_HOME_OVERRIDE="$TMP/fhome" bash "$ROOT/providers/get-provider-health" droid \
+  | check ".[0].evidence.label == \"$TMP/fhome/.factory/sessions\"" 'droid health follows FACTORY_HOME_OVERRIDE'
+# An empty sessions directory is empty telemetry, not an error.
+mkdir -p "$TMP/fempty/.factory/sessions"
+FACTORY_HOME_OVERRIDE="$TMP/fempty" bash "$ROOT/providers/get-local-analytics" droid \
+  | check '.today.tokens == 0 and .week.cost == 0 and .error == null' 'droid empty sessions directory'
+# A snapshot that failed to aggregate is an error card, not empty telemetry.
+jq -cn --arg source "$HOME/.factory/sessions" '{cached_at:(now | floor), source:$source, data:{error:"boom"}}' \
+  >"$cache/local-analytics-droid-cache.json"
+bash "$ROOT/providers/get-provider-usage" droid \
+  | check '.[0].source == "droid-local" and (.[0].error.message | contains("could not be read"))' 'droid unreadable sessions card'
+rm -rf "$HOME/.factory" "$TMP/fhome" "$TMP/fempty" "$cache/litellm-prices.json" "$cache/local-analytics-droid-cache.json"
+bash "$ROOT/providers/get-local-analytics" droid \
+  | check '.error == "Factory Droid local sessions not found"' 'droid missing source is not served from cache'
+bash "$ROOT/providers/get-provider-health" droid | check '.[0].status == "missing" or .[0].evidence.kind == "cli"' 'droid health without sessions'
 unset AIOC_NO_LITELLM
 
 echo 'OK: local harness analytics and cost semantics'

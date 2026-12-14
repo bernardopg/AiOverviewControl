@@ -906,6 +906,22 @@ ShellRoot {
                     console.error("SMOKE FAIL: Herdr agents panel, T3 Code and Herdr identity: "
                         + JSON.stringify({panel: !!herdrPanel, visible: herdrPanel && herdrPanel.visible, blocked: !!blocked, working: !!working})); return;
                 }
+                // Goose and Factory Droid: local agent analytics with their
+                // aliases, kinds, picker entries, preview readings and the
+                // usage page Droid itself links to.
+                if (widget.providerName("goose") !== "Goose" || widget.providerName("droid") !== "Factory Droid"
+                    || widget.providerKinds("goose-cli").join(",") !== "agent" || widget.providerKinds("factory").join(",") !== "agent"
+                    || widget.notificationProviderId("goose-cli") !== "goose" || widget.notificationProviderId("factory-droid") !== "droid"
+                    || widget.availableProviderOptions.indexOf("goose") < 0 || widget.availableProviderOptions.indexOf("droid") < 0
+                    || widget.providerConsoleUrl("droid", "") !== "https://app.factory.ai/settings/usage"
+                    || widget.providerConsoleUrl("goose", "") !== ""
+                    || settings.allProviders.find(p => p.id === "goose") === undefined
+                    || settings.allProviders.find(p => p.id === "droid") === undefined
+                    || settings.providerKind("droid") !== "agent"
+                    || settings.previewUsage("goose").primary.displayValue !== "$0.96"
+                    || settings.previewUsage("droid").primary.displayValue !== "$2.75") {
+                    console.error("SMOKE FAIL: Goose and Factory Droid identity"); return;
+                }
                 // Tracking refreshed with the fixture's profile environment gone;
                 // put a Codex card back for the IPC focus check below.
                 widget.providers = [{provider: "codex", usage: {primary: {usedPercent: 25, windowMinutes: 300}}}];

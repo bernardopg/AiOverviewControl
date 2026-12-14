@@ -817,7 +817,7 @@ jobs:
       - name: Integration test — Grok Bot weekly usage
         run: tests/test-grokbot.sh
 
-      - name: Integration test — Codex/OpenCode/oh-my-pi/T3 Code local analytics
+      - name: Integration test — Codex/OpenCode/oh-my-pi/T3 Code/Goose/Factory Droid local analytics
         run: tests/test-local-analytics.sh
 
       - name: Integration test — Herdr agent status (fixture registry)

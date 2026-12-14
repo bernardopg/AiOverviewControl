@@ -120,6 +120,10 @@ source "$SCRIPT_DIR/native/hermes.bash"
 source "$SCRIPT_DIR/native/t3code.bash"
 # shellcheck source=providers/native/herdr.bash
 source "$SCRIPT_DIR/native/herdr.bash"
+# shellcheck source=providers/native/goose.bash
+source "$SCRIPT_DIR/native/goose.bash"
+# shellcheck source=providers/native/droid.bash
+source "$SCRIPT_DIR/native/droid.bash"
 # shellcheck source=providers/native/gemini.bash
 source "$SCRIPT_DIR/native/gemini.bash"
 # shellcheck source=providers/native/antigravity.bash
@@ -1303,6 +1307,12 @@ fetch_provider() {
       ;;
     herdr|herdr-app|herdr-core)
       fetch_herdr_native
+      ;;
+    goose|goose-cli)
+      fetch_goose_native
+      ;;
+    droid|factory|factory-droid)
+      fetch_droid_native
       ;;
     hermes)
       fetch_hermes_native

@@ -37,7 +37,7 @@ providers/get-antigravity-usage   Local Antigravity session quota bridge
 providers/get-9router-analytics   9Router local telemetry blob (expanded card)
 providers/get-pi-analytics        pi coding-agent local session telemetry blob (expanded card)
 providers/get-hermes-analytics    Hermes agent local state telemetry blob (expanded card)
-providers/get-local-analytics     Codex, OpenCode, oh-my-pi and T3 Code local telemetry (expanded card)
+providers/get-local-analytics     Codex, OpenCode, oh-my-pi, T3 Code, Goose and Factory Droid local telemetry (expanded card)
 providers/reset-provider-limits   Redeems one held Claude/Codex limit reset per confirmed click
 providers/http-common             Sourced helper: secret headers to curl through --config, never argv
 providers/local-cost-common       Sourced helper: Hermes ledger cost SQL and LiteLLM list-price lookup

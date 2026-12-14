@@ -176,12 +176,14 @@ PluginComponent {
     readonly property var piStats: piReader.snapshot
     readonly property var ompStats: ompReader.snapshot
     readonly property var t3codeStats: t3codeReader.snapshot
+    readonly property var gooseStats: gooseReader.snapshot
+    readonly property var droidStats: droidReader.snapshot
     property string hermesAnalyticsScript: _pluginDir + "/providers/get-hermes-analytics"
     readonly property var hermesStats: hermesReader.snapshot
     // Hosted model providers first; the trailing group collects local and
     // non-provider tooling (self-hosted inference, gateways/routers, agent
     // harness analytics) so the picker keeps them visually separated.
-    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "opencode-console", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "omp", "t3code", "herdr", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
+    readonly property var availableProviderOptions: ["codex", "claude", "copilot", "antigravity", "gemini", "openrouter", "deepseek", "kimi", "kimi-code", "mistral", "glm", "zai", "minimax", "commandcode", "qwen", "qwencloud", "nvidia", "neuralwatt", "anthropic", "openai", "vercel", "cloudflare", "vertexai", "byteplus", "together", "groq", "cohere", "replicate", "fireworks", "ai21", "xai", "kilo", "perplexity", "cursor", "cline", "opencode", "opencode-console", "kiro", "warp", "amp", "ollama", "ollama-cloud", "9router", "pi", "omp", "t3code", "goose", "droid", "herdr", "ori", "hermes"].concat(Object.keys(claudeProfiles)).concat(Object.keys(antigravityAccounts))
 
     readonly property var selectedProviders: {
         const parts = providerSelection.split(",");
@@ -646,6 +648,8 @@ PluginComponent {
             pi: "pi",
             omp: "oh-my-pi",
             t3code: "T3 Code",
+            goose: "Goose",
+            droid: "Factory Droid",
             herdr: "Herdr",
             ori: "Ori",
             hermes: "Hermes",
@@ -732,7 +736,10 @@ PluginComponent {
             t3: "t3code",
             "t3-code": "t3code",
             "herdr-app": "herdr",
-            "herdr-core": "herdr"
+            "herdr-core": "herdr",
+            "goose-cli": "goose",
+            factory: "droid",
+            "factory-droid": "droid"
         };
         const normalized = normalizeProviderId(providerId);
         return aliases[normalized] || normalized;
@@ -1153,7 +1160,7 @@ PluginComponent {
             return Theme.success;
         if (providerId === "copilot")
             return Theme.primary;
-        if (providerId === "pi" || providerId === "omp" || providerId === "t3code" || providerId === "ori")
+        if (providerId === "pi" || providerId === "omp" || providerId === "t3code" || providerId === "goose" || providerId === "droid" || providerId === "ori")
             return Theme.success;
         if (providerId === "herdr")
             return Theme.primary;
@@ -1221,7 +1228,7 @@ PluginComponent {
     // Provider taxonomy for cards, hero and pickers. Most entries are plain
     // hosted model providers ("provider", the silent default). Local tooling
     // gets explicit kinds: "agent" for coding-agent harnesses (pi, omp, T3 Code,
-    // Herdr — no quota API of their own), "gateway" for routers that front other
+    // Goose, Factory Droid, Herdr — no quota API of their own), "gateway" for routers that front other
     // providers (9Router), "local" for self-hosted inference (Ollama). A
     // Hermes-style entry that is both an agent manager and a provider can
     // combine roles ("agent,provider") and renders as "Agent · Provider".
@@ -1233,6 +1240,11 @@ PluginComponent {
             t3code: "agent",
             t3: "agent",
             "t3-code": "agent",
+            goose: "agent",
+            "goose-cli": "agent",
+            droid: "agent",
+            factory: "agent",
+            "factory-droid": "agent",
             herdr: "agent",
             "herdr-app": "agent",
             "herdr-core": "agent",
@@ -1818,6 +1830,8 @@ PluginComponent {
             pi: "",
             omp: "",
             t3code: "",
+            goose: "",
+            droid: "https://app.factory.ai/settings/usage",
             herdr: "",
             ori: "https://openrouter.ai/activity",
             hermes: "https://portal.nousresearch.com",
@@ -2392,6 +2406,10 @@ PluginComponent {
             ompReader.refresh();
         if (["t3code", "t3", "t3-code"].some(id => root.selectedProviders.indexOf(id) >= 0))
             t3codeReader.refresh();
+        if (["goose", "goose-cli"].some(id => root.selectedProviders.indexOf(id) >= 0))
+            gooseReader.refresh();
+        if (["droid", "factory", "factory-droid"].some(id => root.selectedProviders.indexOf(id) >= 0))
+            droidReader.refresh();
         if (root.selectedProviders.indexOf("codex") >= 0)
             codexReader.refresh();
         if (root.selectedProviders.indexOf("opencode") >= 0)
@@ -2462,6 +2480,8 @@ PluginComponent {
     AnalyticsReaderHost { id: opencodeReader; providerId: "opencode" }
     AnalyticsReaderHost { id: ompReader; providerId: "omp" }
     AnalyticsReaderHost { id: t3codeReader; providerId: "t3code" }
+    AnalyticsReaderHost { id: gooseReader; providerId: "goose" }
+    AnalyticsReaderHost { id: droidReader; providerId: "droid" }
 
     AnalyticsReaderHost {
         id: nineReader

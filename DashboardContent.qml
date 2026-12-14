@@ -3748,7 +3748,7 @@ PopoutComponent {
                 }
 
                 StyledRect {
-                    visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null) || (card.provider.provider === "omp" && root.ompStats !== null) || (card.provider.provider === "t3code" && root.t3codeStats !== null)
+                    visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null) || (card.provider.provider === "omp" && root.ompStats !== null) || (card.provider.provider === "t3code" && root.t3codeStats !== null) || (card.provider.provider === "goose" && root.gooseStats !== null) || (card.provider.provider === "droid" && root.droidStats !== null)
                     width: parent.width
                     radius: Theme.cornerRadius + 2
                     color: Theme.withAlpha(Theme.success, 0.08)
@@ -3763,7 +3763,8 @@ PopoutComponent {
                         spacing: Theme.spacingL
 
                         readonly property bool isT3code: card.provider.provider === "t3code"
-                        readonly property var stats: (card.provider.provider === "codex" ? root.codexStats : card.provider.provider === "opencode" ? root.opencodeStats : card.provider.provider === "omp" ? root.ompStats : card.provider.provider === "t3code" ? root.t3codeStats : root.piStats) || ({})
+                        readonly property bool isDroid: card.provider.provider === "droid"
+                        readonly property var stats: (card.provider.provider === "codex" ? root.codexStats : card.provider.provider === "opencode" ? root.opencodeStats : card.provider.provider === "omp" ? root.ompStats : card.provider.provider === "t3code" ? root.t3codeStats : card.provider.provider === "goose" ? root.gooseStats : card.provider.provider === "droid" ? root.droidStats : root.piStats) || ({})
                         readonly property var piToday: stats.today || ({})
                         readonly property var piWeek: stats.week || ({})
                         readonly property var piMonth: stats.month || ({})
@@ -3832,6 +3833,16 @@ PopoutComponent {
                             visible: piCol.isT3code
                             width: parent.width
                             text: t("card.t3code_overlap_note", "T3 Code runs the real Claude, Codex and OpenCode tools, so these turns are also counted on those cards. Usage events are turns.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                        // Droid keeps running totals per session, not per call,
+                        // and Factory plans bill in credits, not dollars.
+                        StyledText {
+                            visible: piCol.isDroid
+                            width: parent.width
+                            text: t("card.droid_session_note", "Droid records totals per session, so a session counts on the day it last changed. Costs are API list prices, not Factory credits.")
                             wrapMode: Text.WordWrap
                             color: Theme.surfaceVariantText
                             font.pixelSize: Theme.fontSizeSmall

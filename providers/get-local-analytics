@@ -3,10 +3,10 @@ set -euo pipefail
 # Caches, history and state hold account data: keep them owner-only.
 umask 077
 # Read only usage metadata; never export prompts, responses or credentials.
-provider="${1:?expected codex, opencode, omp or t3code}"
+provider="${1:?expected codex, opencode, omp, t3code, goose or droid}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rows="$(mktemp)"
-trap 'rm -f "$rows" "$rows.array" "$rows.files"' EXIT
+trap 'rm -f "$rows" "$rows.array" "$rows.files" "$rows.settings"' EXIT
 fail() { jq -cn --arg error "$1" '{error:$error}'; exit 0; }
 
 # TTL cache matching get-pi-analytics / get-hermes-analytics: a Codex scan
@@ -48,6 +48,24 @@ case "$provider" in
     done
     [ "${#t3_homes[@]}" -gt 0 ] || fail 'T3 Code local state not found'
     source_path="$(IFS=':'; printf '%s' "${t3_homes[*]}")" ;;
+  goose)
+    # Goose keeps every session in one SQLite database under its data
+    # directory: $GOOSE_PATH_ROOT/data when that absolute root is set,
+    # otherwise the XDG data directory (~/.local/share/goose).
+    goose_data="${XDG_DATA_HOME:-$HOME/.local/share}/goose"
+    goose_root="${GOOSE_PATH_ROOT:-}"
+    if [ "${goose_root#/}" != "$goose_root" ]; then
+      goose_data="${goose_root%/}/data"
+    fi
+    source_path="$goose_data/sessions/sessions.db"
+    [ -f "$source_path" ] || fail 'Goose local sessions not found' ;;
+  droid)
+    # Factory Droid writes each session to
+    # ~/.factory/sessions/<project>/<id>.{jsonl,settings.json};
+    # FACTORY_HOME_OVERRIDE replaces the home directory it starts from.
+    factory_dir="${FACTORY_HOME_OVERRIDE:-$HOME}/.factory"
+    source_path="$factory_dir/sessions"
+    [ -d "$source_path" ] || fail 'Factory Droid local sessions not found' ;;
   *) fail 'Unsupported local analytics provider' ;;
 esac
 if [ -f "$cache_file" ] && [ "$(jq -r '.source // ""' "$cache_file" 2>/dev/null)" = "$source_path" ]; then
@@ -340,6 +358,172 @@ case "$provider" in
                 + $row.cacheRead * $p[2] + $row.cacheWrite * $p[3] + $row.output * $p[1])
             end
           | del(.complete))' "$rows" >"$rows.array" || fail 'Failed to price T3 Code usage'
+    mv "$rows.array" "$rows"
+    ;;
+  goose)
+    command -v sqlite3 >/dev/null || fail 'sqlite3 is required for Goose telemetry'
+    goose_tables="$(sqlite3 -readonly -cmd '.timeout 1500' "$source_path" \
+      "SELECT name FROM sqlite_master WHERE type='table';" 2>/dev/null)" \
+      || fail 'Goose database could not be read (locked, corrupt or unsupported schema)'
+    grep -Fqx usage_ledger <<<"$goose_tables" && grep -Fqx sessions <<<"$goose_tables" \
+      || fail 'Goose database has no usage ledger (update Goose)'
+    # `usage_ledger` holds one row per model call Goose made: the main agent,
+    # subagents, compaction and recipes alike, with the tokens and cost the
+    # call reported. Usage recorded before the ledger existed is carried
+    # forward as one row (`carried_forward`, no model) the first time the
+    # session is used again. Input counts include cached and cache-write
+    # input. A subagent session counts toward the session that started it
+    # (`parent_session_id`, followed to the root). Goose holds the database
+    # open in WAL mode, so it is only ever read.
+    goose_query="WITH RECURSIVE lineage(id, root, depth) AS (
+        SELECT id, id, 0 FROM sessions
+          WHERE parent_session_id IS NULL OR parent_session_id = ''
+            OR parent_session_id NOT IN (SELECT id FROM sessions)
+        UNION ALL
+        SELECT s.id, l.root, l.depth + 1 FROM sessions s JOIN lineage l ON s.parent_session_id = l.id
+          WHERE l.depth < 64)
+      SELECT u.id AS id, COALESCE(l.root, s.id) AS session, s.working_dir AS cwd,
+        u.created_timestamp AS epoch,
+        COALESCE(NULLIF(s.provider_name, ''), 'unknown') || '/' ||
+          COALESCE(NULLIF(u.model, ''),
+            CASE WHEN json_valid(s.model_config_json) THEN json_extract(s.model_config_json, '$.model_name') END,
+            'unknown') AS model,
+        u.input_tokens AS input, u.output_tokens AS output, u.total_tokens AS total,
+        u.cache_read_tokens AS cacheRead, u.cache_write_tokens AS cacheWrite,
+        u.cost AS cost
+      FROM usage_ledger u JOIN sessions s ON s.id = u.session_id
+      LEFT JOIN (SELECT id, MIN(root) AS root FROM lineage GROUP BY id) l ON l.id = s.id
+      WHERE u.created_timestamp >= CAST(strftime('%s', 'now', '-32 days') AS INTEGER)"
+    sqlite3 -readonly -cmd '.timeout 1500' -json "$source_path" "$goose_query;" >"$rows" 2>/dev/null \
+      || fail 'Goose database could not be read (locked, corrupt or unsupported schema)'
+    [ -s "$rows" ] || printf '[]' >"$rows"
+    # Recorded counts only. The total is Goose's own when it recorded one,
+    # otherwise input plus output (input already holds the cached part).
+    jq -c '
+      def num: if type == "number" and . >= 0 then . else 0 end;
+      map((.epoch | numbers | floor) as $at
+        | select($at != null)
+        | . + {timestamp: ($at | todateiso8601), date: ($at | localtime | strftime("%Y-%m-%d")),
+            complete: ((.input | type) == "number" and (.output | type) == "number")}
+        | .tokens = (if (.total | type) == "number" and .total > 0 then .total
+            else (.input | num) + (.output | num) end)
+        | select(.tokens > 0)
+        # Goose prices each call from its model catalog or takes the price
+        # the provider reported. A zero for real tokens is an unpriced or
+        # local model, not proof of free use (the pi rule).
+        | {session, cwd, model, timestamp, date, complete, tokens, input: (.input | num),
+           output: (.output | num), cacheRead: (.cacheRead | num), cacheWrite: (.cacheWrite | num),
+           reasoning: 0, calls: 1,
+           cost: (if (.cost | type) == "number" and .cost > 0 then .cost else null end)})' \
+      "$rows" >"$rows.array" || fail 'Invalid Goose usage timestamp'
+    mv "$rows.array" "$rows"
+    # A call without a recorded price gets its model's LiteLLM list price, the
+    # table Codex, omp and T3 Code use: uncached input, cached input, cache
+    # writes and output at their own rates. No list price, or a call missing
+    # its input or output count, keeps the cost unknown.
+    # shellcheck source=providers/local-cost-common
+    source "$script_dir/local-cost-common"
+    price_file="$(hermes_price_file || true)"
+    jq -c --slurpfile prices "${price_file:-/dev/null}" "$HERMES_PRICE_JQ"'
+      ($prices[0].models // {}) as $index
+      | map(. as $row
+          | if $row.cost != null then . else
+              ($row.model | hermes_price($index)) as $p
+              | if $p == null or ($row.complete | not) then . else
+                  .cost = (([$row.input - $row.cacheRead - $row.cacheWrite, 0] | max) * $p[0]
+                    + $row.cacheRead * $p[2] + $row.cacheWrite * $p[3] + $row.output * $p[1])
+                end
+            end
+          | del(.complete))' "$rows" >"$rows.array" || fail 'Failed to price Goose usage'
+    mv "$rows.array" "$rows"
+    ;;
+  droid)
+    # Droid records no per-call usage: each session's
+    # <id>.settings.json keeps running totals for the session, split by model
+    # (`byModel`), rewritten after every model call. A session's usage is
+    # therefore bucketed by the day that file last changed. A subagent
+    # session's usage is also folded into its parent's
+    # `inclusiveTokenUsage` (`childInclusiveTokenUsageBySessionId`), so the
+    # parent counts it and the child's own file is skipped. Input counts
+    # exclude cached and cache-write input; thinking is part of output.
+    list="$rows.files"
+    find -H "$source_path" -type f -name '*.settings.json' -mtime -32 -print0 >"$list" 2>/dev/null || true
+    if [ -s "$list" ]; then
+      # Modification times and the session header (`cwd`) of each transcript,
+      # read without opening the conversation itself: only the first line.
+      times="$(xargs -0 stat -c '%Y %n' -- <"$list" 2>/dev/null \
+        | jq -Rnc '[inputs | capture("^(?<t>[0-9]+) (?<f>.*)$")? | {key: .f, value: (.t | tonumber)}] | from_entries')" \
+        || times='{}'
+      heads="$(tr '\0' '\n' <"$list" | sed 's/\.settings\.json$/.jsonl/' | while IFS= read -r transcript; do
+          [ -f "$transcript" ] && head -n 1 -- "$transcript"; printf '\n'
+        done | jq -Rnc '[inputs | fromjson? | objects | select(.type == "session_start" and (.id | type) == "string")
+          | {key: .id, value: (.cwd | strings)}] | from_entries' 2>/dev/null)" || heads='{}'
+      # BYOK models are recorded as `custom:<name>-<n>`; the model each one
+      # stands for comes from ~/.factory/settings.json. Only ids, names and
+      # model names are read there, never a key or a base URL.
+      custom='{}'
+      if [ -f "$factory_dir/settings.json" ]; then
+        custom="$(jq -c '[.customModels // [] | to_entries[] | (.value | objects) as $m
+            | select(($m.model | type) == "string" and $m.model != "")
+            | (if ($m.id | type) == "string" then {key: $m.id, value: $m.model} else empty end),
+              (if ($m.displayName | type) == "string" then {key: ("custom:" + $m.displayName + "-" + (.key | tostring)), value: $m.model} else empty end)]
+          | reverse | from_entries' "$factory_dir/settings.json" 2>/dev/null)" || custom='{}'
+      fi
+      # One jq reads every file; when one of them does not parse (caught
+      # mid-write or damaged) the files are read again one by one and the bad
+      # one is skipped, so it never takes the whole card down.
+      settings="$rows.settings"
+      if ! xargs -0 jq -c '{file: input_filename, data: .}' <"$list" >"$settings" 2>/dev/null; then
+        : >"$settings"
+        while IFS= read -r -d '' file; do
+          jq -c --arg file "$file" '{file: $file, data: .}' "$file" >>"$settings" 2>/dev/null || true
+        done <"$list"
+      fi
+      jq -nc --argjson times "${times:-{\}}" --argjson heads "${heads:-{\}}" --argjson custom "${custom:-{\}}" '
+        def num: if type == "number" and . >= 0 then . else 0 end;
+        def text: if type == "string" and length > 0 then . else null end;
+        [inputs | objects | .file as $file | .data | objects
+          | ($file | split("/") | last | sub("\\.settings\\.json$"; "")) as $id
+          | {id: $id, file: $file, model: (.model | text),
+             usage: ([.inclusiveTokenUsage, .tokenUsage] | map(objects) | first),
+             children: (.childInclusiveTokenUsageBySessionId | objects // {} | keys)}] as $sessions
+        | ([$sessions[].children[]] | unique) as $children
+        | $sessions[]
+        | select(.usage != null and ([.id] | inside($children) | not))
+        | . as $s
+        | ($times[$s.file] // null) as $at
+        | select($at != null)
+        | (if (.usage.byModel | type) == "object" and (.usage.byModel | length) > 0
+           then .usage.byModel | to_entries | map({model: .key, u: (.value | objects // {}), calls: (.value.modelCalls | num)})
+           else [{model: ($s.model // "unknown"), u: .usage, calls: 0}] end)[]
+        | (.u.inputTokens | num) as $in | (.u.outputTokens | num) as $out
+        | (.u.cacheReadTokens | num) as $read | (.u.cacheCreationTokens | num) as $write
+        | ($in + $out + $read + $write) as $total
+        | select($total > 0)
+        | {session: $s.id, cwd: ($heads[$s.id] // null),
+           model: ($custom[.model] // (.model | sub("^custom:"; ""))),
+           timestamp: ($at | todateiso8601), date: ($at | localtime | strftime("%Y-%m-%d")),
+           tokens: $total, input: $in, output: $out, cacheRead: $read, cacheWrite: $write,
+           reasoning: (.u.thinkingTokens | num), calls: .calls, cost: null}
+      ' "$settings" >"$rows" 2>/dev/null || fail 'Factory Droid session files could not be read'
+    fi
+    rm -f "$list"
+    jq -sc '.' "$rows" >"$rows.array" || fail 'Factory Droid session files could not be read'
+    mv "$rows.array" "$rows"
+    # Droid records tokens and Factory credits, not money: each session is
+    # priced at its model's LiteLLM list price (the table Codex, omp and
+    # T3 Code use), every bucket at its own rate. A model with no list price
+    # (most BYOK and self-hosted models) keeps the cost unknown.
+    # shellcheck source=providers/local-cost-common
+    source "$script_dir/local-cost-common"
+    price_file="$(hermes_price_file || true)"
+    jq -c --slurpfile prices "${price_file:-/dev/null}" "$HERMES_PRICE_JQ"'
+      ($prices[0].models // {}) as $index
+      | map(. as $row | ($row.model | hermes_price($index)) as $p
+          | if $p == null then . else
+              .cost = ($row.input * $p[0] + $row.output * $p[1]
+                + $row.cacheRead * $p[2] + $row.cacheWrite * $p[3])
+            end)' "$rows" >"$rows.array" || fail 'Failed to price Factory Droid usage'
     mv "$rows.array" "$rows"
     ;;
   *) fail 'Unsupported local analytics provider' ;;

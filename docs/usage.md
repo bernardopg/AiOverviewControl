@@ -178,7 +178,7 @@ in `~/.zshrc` is not found; see
   the current usage, warns that resets are consumable and cannot be undone,
   and then reports the outcome. When no limit needs a reset, the provider
   refuses it and nothing is used. The plugin never redeems a reset on its own.
-- Local-telemetry providers (Claude, Codex, OpenCode, 9Router, pi, oh-my-pi, T3 Code, Hermes) add a seven-day bar
+- Local-telemetry providers (Claude, Codex, OpenCode, 9Router, pi, oh-my-pi, T3 Code, Goose, Factory Droid, Hermes) add a seven-day bar
   chart. Hover a bar to see that day's tokens and cost.
 - The Herdr card counts agents instead of tokens: the bar shows working agents
   out of all agents, then how many need you (blocked on a permission, a

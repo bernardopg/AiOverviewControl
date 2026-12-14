@@ -168,7 +168,8 @@ PluginSettings {
         "z.ai": "zai", dashscope: "qwen", alibaba: "qwen", "qwen-cloud": "qwencloud", nim: "nvidia",
         vertex: "vertexai", ark: "byteplus", modelark: "byteplus",
         grok: "xai", "grok-bot": "grokbot", "oh-my-pi": "omp",
-        t3: "t3code", "t3-code": "t3code", "herdr-app": "herdr", "herdr-core": "herdr"
+        t3: "t3code", "t3-code": "t3code", "herdr-app": "herdr", "herdr-core": "herdr",
+        "goose-cli": "goose", factory: "droid", "factory-droid": "droid"
     })
 
     // Inline validation for the per-provider threshold CSV. The widget's
@@ -317,6 +318,8 @@ PluginSettings {
         { id:"pi", name:"pi", icon:"smart_toy", mode:"telemetry", requirement:"pi CLI or ~/.pi/agent/sessions", envVar:"", note:"Local session cost/token analytics — no quota API" },
         { id:"omp", name:"oh-my-pi", icon:"smart_toy", mode:"telemetry", requirement:"omp CLI or ~/.omp/agent/sessions", envVar:"", note:"Local session cost/token analytics, subagents included — no quota API" },
         { id:"t3code", name:"T3 Code", icon:"forum", mode:"telemetry", requirement:"T3 Code or ~/.t3/userdata/statev2.sqlite", envVar:"", note:"Local turn cost/token analytics for the agents T3 Code runs — no quota API" },
+        { id:"goose", name:"Goose", icon:"flight", mode:"telemetry", requirement:"goose CLI or ~/.local/share/goose/sessions/sessions.db", envVar:"", note:"Local call cost/token analytics, subagents included — no quota API" },
+        { id:"droid", name:"Factory Droid", icon:"precision_manufacturing", mode:"telemetry", requirement:"droid CLI or ~/.factory/sessions", envVar:"", note:"Local session token analytics, priced at list price — no credits API" },
         { id:"herdr", name:"Herdr", icon:"terminal", mode:"telemetry", requirement:"herdr-core or ~/.local/state/herdr-core", envVar:"", note:"Agents working or waiting for you in Herdr terminals — no tokens or cost" },
         { id:"ori", name:"Ori", icon:"route", mode:"telemetry", requirement:"ori CLI or ~/.ori/global/.ori/logs/sessions", envVar:"", note:"OpenRouter coding agent: local session cost and tokens — no quota API" },
         { id:"hermes", name:"Hermes", icon:"hub", mode:"telemetry", requirement:"hermes CLI or ~/.hermes/state.db", envVar:"", note:"Dual-nature: agent harness telemetry (sessions, tokens, models, projects) from the local state database; provider side routes through Nous Portal / OpenRouter — expand the card for details" },
@@ -541,6 +544,8 @@ PluginSettings {
             pi: "agent",
             omp: "agent",
             t3code: "agent",
+            goose: "agent",
+            droid: "agent",
             herdr: "agent",
             ori: "agent",
             hermes: "agent,provider",
@@ -833,7 +838,7 @@ PluginSettings {
         cursor: [58], grokbot: [46], opencode: [33, 12, 9], commandcode: [19, 40], xai: [27]
     })
     readonly property var previewBalances: ({ deepseek: "¥9.34", kimi: "¥42.00", vercel: "$95.50", cline: "$13.74", "opencode-console": "$30.75" })
-    readonly property var previewReadings: ({ pi: "$0.84", omp: "$1.12", t3code: "$3.40", ori: "$1.27", hermes: "$0.52", opencode: "$2.10" })
+    readonly property var previewReadings: ({ pi: "$0.84", omp: "$1.12", t3code: "$3.40", goose: "$0.96", droid: "$2.75", ori: "$1.27", hermes: "$0.52", opencode: "$2.10" })
 
     function previewUsage(id) {
         // The OpenRouter balance views put an amount in the bar, as the card does.
@@ -2207,6 +2212,8 @@ PluginSettings {
                     { label:t("settings.test_pi", "Test pi session analytics adapter"), cmd:root._pluginDir + "/providers/get-pi-analytics | jq ." },
                     { label:t("settings.test_omp", "Test oh-my-pi session analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics omp | jq ." },
                     { label:t("settings.test_t3code", "Test T3 Code turn analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics t3code | jq ." },
+                    { label:t("settings.test_goose", "Test Goose usage ledger analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics goose | jq ." },
+                    { label:t("settings.test_droid", "Test Factory Droid session analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics droid | jq ." },
                     { label:t("settings.test_herdr", "Test Herdr agent status adapter"), cmd:root._pluginDir + "/providers/get-herdr-usage | jq ." },
                     { label:t("settings.test_hermes", "Test Hermes telemetry adapter"), cmd:root._pluginDir + "/providers/get-hermes-analytics | jq ." },
                     { label:t("settings.test_openrouter", "Test OpenRouter adapter (current main bar)"), cmd:"AIOC_OPENROUTER_VIEW=" + root.live("openrouterView", "key") + " " + root._pluginDir + "/providers/get-openrouter-usage | jq ." },
@@ -2214,7 +2221,7 @@ PluginSettings {
                     { label:t("settings.test_qwencloud", "Test QwenCloud adapter"), cmd:root._pluginDir + "/providers/get-qwencloud-usage | jq ." },
                     { label:t("settings.test_health", "Check provider prerequisites"), cmd:root._pluginDir + "/providers/get-provider-health \"" + root.selectedIds.join(",") + "\" | jq ." },
                     { label:t("settings.test_export", "Export usage history to CSV"), cmd:root._pluginDir + "/providers/export-usage-history csv" },
-                    { label:t("settings.test_deps", "Check core dependencies"), cmd:"command -v bash jq curl sqlite3 codex claude pi omp t3code hc ori gh gcloud ollama" },
+                    { label:t("settings.test_deps", "Check core dependencies"), cmd:"command -v bash jq curl sqlite3 codex claude pi omp t3code goose droid hc ori gh gcloud ollama" },
                     { label:t("settings.test_qml", "Validate QML"), cmd:"qmllint " + root._pluginDir + "/AiOverviewControlWidget.qml " + root._pluginDir + "/AiOverviewControlSettings.qml" }
                 ]
                 delegate: Column {
