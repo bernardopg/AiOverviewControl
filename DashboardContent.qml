@@ -3762,6 +3762,7 @@ PopoutComponent {
                         anchors.margins: Theme.spacingL
                         spacing: Theme.spacingL
 
+                        readonly property bool isT3code: card.provider.provider === "t3code"
                         readonly property var stats: (card.provider.provider === "codex" ? root.codexStats : card.provider.provider === "opencode" ? root.opencodeStats : card.provider.provider === "omp" ? root.ompStats : card.provider.provider === "t3code" ? root.t3codeStats : root.piStats) || ({})
                         readonly property var piToday: stats.today || ({})
                         readonly property var piWeek: stats.week || ({})
@@ -3828,7 +3829,7 @@ PopoutComponent {
                         // T3 Code drives the real Claude, Codex and OpenCode
                         // CLIs, so its turns also land in their own logs.
                         StyledText {
-                            visible: card.provider.provider === "t3code"
+                            visible: piCol.isT3code
                             width: parent.width
                             text: t("card.t3code_overlap_note", "T3 Code runs the real Claude, Codex and OpenCode tools, so these turns are also counted on those cards. Usage events are turns.")
                             wrapMode: Text.WordWrap
@@ -4027,7 +4028,7 @@ PopoutComponent {
                         };
                         return labels[agent.state] || labels.idle;
                     }
-                    visible: details !== null
+                    visible: card.provider.provider === "herdr" && details !== null
                     width: parent.width
                     radius: Theme.cornerRadius + 2
                     color: Theme.withAlpha(Theme.primary, 0.08)
