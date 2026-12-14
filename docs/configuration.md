@@ -247,7 +247,7 @@ The settings health check describes whether the plugin can run an adapter in the
 | OpenRouter | `OPENROUTER_API_KEY`, or `AIOC_VAULT_OPENROUTER` for a keyring entry. Optional `OPENROUTER_MANAGEMENT_KEY` (or `AIOC_VAULT_OPENROUTER_MANAGEMENT`): asks the account balance and the 30-day per-model rollup, which ordinary keys may not read; it is never used for inference or the key check |
 | oh-my-pi | none; reads `~/.omp/agent/sessions` (or `$XDG_DATA_HOME/omp/sessions` after `omp config init-xdg`) and every profile's `~/.omp/profiles/<name>/agent/sessions` |
 | T3 Code | none; reads `$T3CODE_HOME/userdata/statev2.sqlite` (default `~/.t3`). Optional `AIOC_T3CODE_HOMES` lists more T3 Code homes, colon-separated (for example `~/.t3-desktop` when a desktop app and a background service each keep their own); the card totals every home |
-| Herdr | none; reads `${XDG_STATE_HOME:-~/.local/state}/herdr-core/*/terminals.json` and checks whether each core holds its `core.lock`; never runs `hc`, which would start a stopped core |
+| Herdr | none; reads `${XDG_STATE_HOME:-~/.local/state}/herdr-core/*/terminals.json` and checks whether each core holds its `core.lock` or listens on its socket; never runs `hc`, which would start a stopped core |
 | Ori | none; reads `~/.ori/global/.ori/logs/sessions/*/metadata.json` and `~/.ori/config.json` (sign-in method only) |
 | OpenCode | `OPENCODE_API_KEY`, or `AIOC_VAULT_OPENCODE` for a keyring entry; otherwise the CLI's `~/.local/share/opencode/auth.json` |
 | OpenCode Console | `OPENCODE_CONSOLE_API_KEY`, or `AIOC_VAULT_OPENCODE_CONSOLE` for a keyring entry. The balance needs an owner's or admin's personal API key with Billing › Read and Usage › Read; a service account key shows usage only |

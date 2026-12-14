@@ -4,8 +4,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 holder=""
+listener=""
 cleanup() {
   [ -z "$holder" ] || kill "$holder" 2>/dev/null || true
+  [ -z "$listener" ] || kill "$listener" 2>/dev/null || true
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -14,12 +16,36 @@ mkdir -p "$HOME"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 check() { jq -e "$1" >/dev/null || fail "$2"; }
 usage() { bash "$ROOT/providers/get-provider-usage" "${1:-herdr}"; }
+# Stands in for a running core: names its socket in core.lock, optionally
+# takes the exclusive flock on that file, listens, then touches `ready`.
+serve() {
+  python3 - "$@" <<'PYSERVE' &
+import fcntl, os, socket, sys, time
+lock, sock, mode = sys.argv[1:4]
+handle = open(lock, "w")
+handle.write(sock + "\n")
+handle.flush()
+if mode == "flock":
+    fcntl.flock(handle, fcntl.LOCK_EX)
+server = socket.socket(socket.AF_UNIX)
+server.bind(sock)
+server.listen()
+open(lock + ".ready", "w").close()
+time.sleep(300)
+PYSERVE
+}
+waitready() {
+  for _ in $(seq 100); do
+    [ -f "$1.ready" ] && return 0
+    sleep 0.1
+  done
+  fail "fixture core did not start: $1"
+}
 
 usage | check '.[0].source == "herdr-local" and (.[0].error.message | contains("not found"))' 'herdr missing state card'
 
 core="$XDG_STATE_HOME/herdr-core/default"
-mkdir -p "$core" "$XDG_STATE_HOME/herdr-core/work" "$XDG_STATE_HOME/herdr-core/empty"
-: >"$core/core.lock"
+mkdir -p "$core" "$XDG_STATE_HOME/herdr-core/work" "$XDG_STATE_HOME/herdr-core/empty" "$TMP/run"
 # The registry shape herdr-core writes (`hc schema`, Terminal). A plain shell
 # has no status and is a live terminal, not an agent; its command line holds a
 # prompt that must never reach the card.
@@ -38,17 +64,15 @@ jq -n '{next_id: 9, terminals: {
 # A second core that is not running: its stale "live" terminals do not count.
 jq -n '{terminals: {"1": {address:"t1", state:"live", cwd:"/x", status:{state:"working", app:"codex"}}}}' \
   >"$XDG_STATE_HOME/herdr-core/work/terminals.json"
-: >"$XDG_STATE_HOME/herdr-core/work/core.lock"
+# Its core.lock names a socket file nobody listens on any more.
+printf '%s\n' "$TMP/run/work.sock" >"$XDG_STATE_HOME/herdr-core/work/core.lock"
+: >"$TMP/run/work.sock"
 
-# A running core holds an exclusive flock on core.lock, as herdr-core does.
-# The lock lives on the open file, so the process that holds it is the one
-# killed below.
-( exec 9>"$core/core.lock"; flock 9; exec sleep 300 ) &
+# A running core holds an exclusive flock on core.lock and listens on the
+# socket it names, as herdr-core does. Killing the holder releases both.
+serve "$core/core.lock" "$TMP/run/default.sock" flock
 holder=$!
-for _ in $(seq 50); do
-  grep -q "FLOCK.*WRITE.*:$(stat -c %i "$core/core.lock") " /proc/locks && break
-  sleep 0.1
-done
+waitready "$core/core.lock"
 
 result="$(usage)"
 printf '%s' "$result" | check '.[0].provider == "herdr" and .[0].error == null and .[0].herdr.running == true
@@ -74,6 +98,16 @@ kill "$holder"; wait "$holder" 2>/dev/null || true; holder=""
 usage | check '.[0].error == null and .[0].herdr.running == false and .[0].herdr.counts.live == 0 and .[0].herdr.agents == []
   and .[0].usage.primary.displayValue == "0/0" and .[0].usage.tertiary.resetDescription == "Core stopped"
   and .[0].usage.tertiary.displayValue == "0"' 'herdr stopped core'
+
+# Where /proc/locks leaves the flock out (a container), the listening socket
+# alone shows the core is running.
+rm -f "$TMP/run/work.sock"
+serve "$XDG_STATE_HOME/herdr-core/work/core.lock" "$TMP/run/work.sock" socket
+listener=$!
+waitready "$XDG_STATE_HOME/herdr-core/work/core.lock"
+usage | check '.[0].herdr.running == true and .[0].herdr.counts.working == 1 and .[0].herdr.counts.live == 1
+  and [.[0].herdr.agents[] | .core] == ["work"]' 'herdr core seen through its socket'
+kill "$listener"; wait "$listener" 2>/dev/null || true; listener=""
 
 # A registry caught mid-write is an error card.
 printf '{"terminals": {' >"$core/terminals.json"

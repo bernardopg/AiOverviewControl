@@ -10,21 +10,29 @@ fetch_herdr_native() {
   # Everything is read from the core's own registry file, never from `hc`:
   # any `hc` command starts a stopped core, which resumes every kept terminal.
   # Each core instance keeps `terminals.json` (rewritten on every change,
-  # status reports included) and holds an exclusive flock on `core.lock`
-  # while it runs, so a stopped core is told apart through /proc/locks
-  # without touching the lock. Only status words, labels, folders and turn
+  # status reports included). While it runs it holds an exclusive flock on
+  # `core.lock` and listens on the socket that file names, so a stopped core
+  # is told apart without touching the lock or the socket: the flock shows in
+  # /proc/locks, the listening socket in /proc/net/unix. Either is enough,
+  # because a container's /proc/locks can leave the flock out, and neither
+  # survives the core: a stale socket file is not listening. Only status
+  # words, labels, folders and turn
   # counts are read: a terminal's command line can hold a task prompt, so
   # `argv` is never read.
   local root="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-core"
-  local dir inode running result cores="[]"
+  local dir inode socket running result cores="[]"
   local -a files=()
   for dir in "$root"/*/; do
     dir="${dir%/}"
     [ -f "$dir/terminals.json" ] || continue
     running=false
-    if [ -f "$dir/core.lock" ] && inode="$(stat -c %i "$dir/core.lock" 2>/dev/null)" \
-      && grep -Eq "FLOCK +ADVISORY +WRITE +[0-9]+ +[0-9a-f]+:[0-9a-f]+:$inode " /proc/locks 2>/dev/null; then
-      running=true
+    if [ -f "$dir/core.lock" ]; then
+      inode="$(stat -c %i "$dir/core.lock" 2>/dev/null || true)"
+      socket="$(head -n 1 "$dir/core.lock" 2>/dev/null || true)"
+      if { [ -n "$inode" ] && grep -Eq "FLOCK +ADVISORY +WRITE +[0-9]+ +[0-9a-f]+:[0-9a-f]+:$inode " /proc/locks 2>/dev/null; } \
+        || { [ "${socket#/}" != "$socket" ] && awk -v path="$socket" '$4 == "00010000" && substr($0, length($0) - length(path)) == " " path { found = 1 } END { exit !found }' /proc/net/unix 2>/dev/null; }; then
+        running=true
+      fi
     fi
     cores="$(jq -c --arg name "${dir##*/}" --argjson running "$running" '. + [{name: $name, running: $running}]' <<<"$cores")"
     files+=("$dir/terminals.json")
