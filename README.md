@@ -71,7 +71,8 @@ most-constrained one, as used or as remaining quota. A weekly limit that runs
 out takes over the bar. Balances and spend with nothing to compare against read
 as plain amounts (`¥9.34`, `$9.78`), with no fake bar or warning colour, and
 OpenRouter can show its key limit, key balance or account credits. Settings
-preview every change live; hover the bar for each window and its reset.
+preview every change live. Show a countdown beside each percentage or a
+thin line underneath for elapsed time in the [bar pill](./docs/usage.md#the-dankbar-pill).
 
 </td>
 </tr>

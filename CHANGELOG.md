@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+
+### Added
+
+- **Reset time** in **Settings → Bar pill** shows a countdown beside each quota or a thin line for elapsed time below it. Both options work on horizontal and vertical bars, with a live preview. The default is off. Thanks to [@guidi-injenia](https://github.com/guidi-injenia) for the suggestion in [#161](https://github.com/bernardopg/AiOverviewControl/issues/161).
+
 ### CI
 
 - Updated github/codeql-action/upload-sarif to 4.39.6 for the Scorecard workflow.

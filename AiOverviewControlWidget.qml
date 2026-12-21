@@ -8,6 +8,7 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
+import "bar"
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
 import "accounts/AntigravityAccounts.js" as AntigravityAccounts
@@ -33,6 +34,7 @@ PluginComponent {
     readonly property var antigravityAccounts: AntigravityAccounts.parse(pluginData.antigravityAccounts || "{}")
     property string providerSelection: (pluginData.providerSelection || "codex,claude,copilot").trim()
     property bool showErrorProviders: String(pluginData.showErrorProviders ?? "true") === "true"
+    property string pillResetMode: pluginData.pillResetMode || "off"
     property string pillMode: (pluginData.pillMode || "auto")
     property string pillProviders: (pluginData.pillProviders || providerSelection).trim()
     // Per-provider DankBar window selection (issue #17): "claude:secondary"
@@ -2677,7 +2679,11 @@ PluginComponent {
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        StyledText {
+                        QuotaValue {
+                            quota: pillEntry.multiWindow ? null : pillEntry.barWindows[0]
+                            t: root.t
+                            mode: root.pillResetMode
+                            tick: root.staleTickMs
                             objectName: "pill-percent-" + pillEntry.modelData.provider
                             visible: !pillEntry.multiWindow
                             text: root.pillText(pillEntry.modelData)
@@ -2716,7 +2722,11 @@ PluginComponent {
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
-                                StyledText {
+                                QuotaValue {
+                                    quota: pillWindow.modelData
+                                    t: root.t
+                                    mode: root.pillResetMode
+                                    tick: root.staleTickMs
                                     objectName: "pill-window-percent"
                                     text: root.pillWindowText(pillWindow.modelData)
                                     color: root.pillWindowColor(pillEntry.modelData, pillWindow.modelData)
@@ -2765,7 +2775,7 @@ PluginComponent {
                     readonly property var barWindows: root.pillWindowsFor(modelData)
                     readonly property bool multiWindow: barWindows.length > 1
                     objectName: "pill-vertical-entry-" + modelData.provider
-                    spacing: 1
+                    spacing: root.pillResetMode === "compact" && multiWindow ? 3 : 1
                     anchors.horizontalCenter: parent.horizontalCenter
 
                     ProviderLogo {
@@ -2775,7 +2785,12 @@ PluginComponent {
                         anchors.horizontalCenter: parent.horizontalCenter
                     }
 
-                    StyledText {
+                    QuotaValue {
+                        quota: verticalEntry.multiWindow ? null : verticalEntry.barWindows[0]
+                        t: root.t
+                        mode: root.pillResetMode
+                        tick: root.staleTickMs
+                        vertical: true
                         visible: !verticalEntry.multiWindow
                         text: root.pillText(verticalEntry.modelData)
                         color: root.pillColorFor(verticalEntry.modelData)
@@ -2803,7 +2818,12 @@ PluginComponent {
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
 
-                            StyledText {
+                            QuotaValue {
+                                quota: verticalWindow.modelData
+                                t: root.t
+                                mode: root.pillResetMode
+                                tick: root.staleTickMs
+                                vertical: true
                                 text: root.pillWindowText(verticalWindow.modelData)
                                 color: root.pillWindowColor(verticalEntry.modelData, verticalWindow.modelData)
                                 font.pixelSize: Theme.fontSizeSmall

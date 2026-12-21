@@ -8,6 +8,7 @@ import qs.Services
 import qs.Widgets
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
+import "bar"
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
 import "accounts/AntigravityAccounts.js" as AntigravityAccounts
@@ -229,6 +230,7 @@ PluginSettings {
         pinnedProviders: "",
         pillProviders: "codex,claude,copilot",
         pillMode: "auto",
+        pillResetMode: "off",
         barWindowOverrides: "",
         densityMode: "comfortable",
         languageOverride: "auto",
@@ -773,6 +775,8 @@ PluginSettings {
     readonly property var languageLabels: [t("settings.option.auto", "Auto"), "English", "Português (Brasil)", "简体中文", "Español", "Deutsch"]
     readonly property var refreshValues: ["60000", "120000", "300000", "900000", "1800000"]
     readonly property var refreshLabels: [1, 2, 5, 15, 30].map(n => t("settings.option.minutes", "{count} min", { count: n }))
+    readonly property var resetValues: ["off", "compact", "progress"]
+    readonly property var resetLabels: [t("bar.off", "Off"), t("bar.compact", "Countdown"), t("bar.progress", "Time progress")]
     readonly property var pillModeValues: ["auto", "custom", "top"]
     readonly property var pillModeLabels: [t("settings.option.auto", "Auto"), t("settings.option.custom", "Custom"), t("settings.option.top", "Top usage")]
     readonly property var densityValues: ["comfortable", "compact"]
@@ -791,6 +795,8 @@ PluginSettings {
         } else if (id === "bar") {
             parts.push(optionLabel(pillModeValues, pillModeLabels, live("pillMode", "auto")));
             parts.push(t("settings.summary.in_bar", "{count} in the bar", { count: previewProviders().length }));
+            const resetMode = live("pillResetMode", "off");
+            if (resetMode !== "off") parts.push(optionLabel(resetValues, resetLabels, resetMode));
             if (live("showRemainingQuota", "false") === "true") parts.push(t("settings.summary.remaining", "remaining quota"));
         } else if (id === "dashboard") {
             parts.push(optionLabel(densityValues, densityLabels, live("densityMode", "comfortable")));
@@ -1273,6 +1279,19 @@ PluginSettings {
             defaultValue: false
             text: t("settings.show_remaining", "Show remaining quota")
             description: t("settings.show_remaining_desc", "Show available quota instead of consumed quota in the pill and dashboard. Alert thresholds still use consumption.")
+        }
+
+        ValueDropdown {
+            objectName: "setting-pillResetMode"
+            width: parent.width
+            text: t("bar.reset", "Reset time")
+            description: t("bar.description", "Show time left beside each quota or a line underneath that fills as time passes.")
+            selected: root.live("pillResetMode", "off")
+            values: root.resetValues
+            labels: root.resetLabels
+            optionIcons: ["visibility_off", "timer", "linear_scale"]
+            dropdownWidth: 230
+            onPicked: function(value) { saveValue("pillResetMode", value); }
         }
 
         SettingToggle {
@@ -2907,6 +2926,7 @@ PluginSettings {
         readonly property var entries: root.previewProviders()
         readonly property bool compact: root.live("pillCompact", "false") === "true"
         readonly property bool names: root.live("pillShowNames", "true") === "true"
+        readonly property string resetMode: root.live("pillResetMode", "off")
         readonly property bool tooltip: root.live("pillTooltip", "true") === "true"
 
         radius: Theme.cornerRadius + 2
@@ -2971,122 +2991,136 @@ PluginSettings {
                         border.color: Theme.withAlpha(Theme.surfaceText, 0.06)
                         clip: true
 
-                        Row {
-                            anchors.left: parent.left
-                            anchors.leftMargin: Theme.spacingS
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Theme.spacingXS
+                        Flickable {
+                            anchors.fill: parent
+                            contentWidth: strip.implicitWidth + Theme.spacingS * 2
+                            contentHeight: height
+                            flickableDirection: Flickable.HorizontalFlick
+                            boundsBehavior: Flickable.StopAtBounds
+                            interactive: contentWidth > width
 
-                            // Neighbouring bar widgets, for scale.
-                            Repeater {
-                                model: ["apps", "wifi"]
-                                Rectangle {
-                                    required property string modelData
-                                    width: 30
-                                    height: 30
-                                    radius: 15
-                                    color: Theme.withAlpha(Theme.surfaceText, 0.05)
-                                    DIcon { anchors.centerIn: parent; name: parent.modelData; size: 15; color: Theme.withAlpha(Theme.surfaceText, 0.35) }
-                                }
-                            }
-
-                            Rectangle {
-                                objectName: "preview-pill"
-                                height: 30
-                                width: Math.max(30, horizontalPill.implicitWidth + 20)
-                                radius: 15
-                                color: Theme.widgetBaseBackgroundColor
+                            Row {
+                                id: strip
+                                anchors.left: parent.left
+                                anchors.leftMargin: Theme.spacingS
                                 anchors.verticalCenter: parent.verticalCenter
+                                spacing: Theme.spacingXS
 
-                                Row {
-                                    id: horizontalPill
-                                    anchors.centerIn: parent
-                                    spacing: 0
+                                // Neighbouring bar widgets, for scale.
+                                Repeater {
+                                    model: ["apps", "wifi"]
+                                    Rectangle {
+                                        required property string modelData
+                                        width: 30
+                                        height: 30
+                                        radius: 15
+                                        color: Theme.withAlpha(Theme.surfaceText, 0.05)
+                                        DIcon { anchors.centerIn: parent; name: parent.modelData; size: 15; color: Theme.withAlpha(Theme.surfaceText, 0.35) }
+                                    }
+                                }
 
-                                    Repeater {
-                                        model: preview.entries
+                                Rectangle {
+                                    objectName: "preview-pill"
+                                    height: 30
+                                    width: Math.max(30, horizontalPill.implicitWidth + 20)
+                                    radius: 15
+                                    color: Theme.widgetBaseBackgroundColor
+                                    anchors.verticalCenter: parent.verticalCenter
 
-                                        Row {
-                                            id: previewEntry
-                                            required property string modelData
-                                            required property int index
-                                            readonly property var windows: root.previewWindows(modelData)
-                                            objectName: "preview-entry-" + modelData
-                                            spacing: preview.compact ? 2 : 4
+                                    Row {
+                                        id: horizontalPill
+                                        anchors.centerIn: parent
+                                        spacing: 0
 
-                                            StyledText {
-                                                visible: previewEntry.index > 0
-                                                text: preview.compact ? "·" : " · "
-                                                leftPadding: preview.compact ? 2 : 0
-                                                color: Theme.withAlpha(Theme.surfaceText, 0.3)
-                                                font.pixelSize: Theme.fontSizeSmall
-                                                font.weight: Font.DemiBold
-                                                anchors.verticalCenter: parent.verticalCenter
-                                            }
+                                        Repeater {
+                                            model: preview.entries
 
-                                            ProviderLogo {
-                                                providerId: previewEntry.modelData
-                                                logoSize: 14
-                                                tintColor: root.providerLogoColor
-                                                anchors.verticalCenter: parent.verticalCenter
-                                            }
+                                            Row {
+                                                id: previewEntry
+                                                required property string modelData
+                                                required property int index
+                                                readonly property var windows: root.previewWindows(modelData)
+                                                objectName: "preview-entry-" + modelData
+                                                spacing: preview.compact ? 2 : 4
 
-                                            StyledText {
-                                                visible: preview.names
-                                                text: root.providerDisplayName(previewEntry.modelData)
-                                                color: Theme.surfaceText
-                                                font.pixelSize: Theme.fontSizeSmall
-                                                font.weight: Font.DemiBold
-                                                anchors.verticalCenter: parent.verticalCenter
-                                            }
-
-                                            Repeater {
-                                                model: previewEntry.windows
-
-                                                Row {
-                                                    id: previewWindow
-                                                    required property var modelData
-                                                    required property int index
-                                                    spacing: preview.compact ? 2 : 3
+                                                StyledText {
+                                                    visible: previewEntry.index > 0
+                                                    text: preview.compact ? "·" : " · "
+                                                    leftPadding: preview.compact ? 2 : 0
+                                                    color: Theme.withAlpha(Theme.surfaceText, 0.3)
+                                                    font.pixelSize: Theme.fontSizeSmall
+                                                    font.weight: Font.DemiBold
                                                     anchors.verticalCenter: parent.verticalCenter
+                                                }
 
-                                                    StyledText {
-                                                        visible: previewWindow.index > 0
-                                                        text: "/"
-                                                        color: Theme.withAlpha(Theme.surfaceText, 0.3)
-                                                        font.pixelSize: Theme.fontSizeSmall
-                                                        font.weight: Font.DemiBold
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                    }
+                                                ProviderLogo {
+                                                    providerId: previewEntry.modelData
+                                                    logoSize: 14
+                                                    tintColor: root.providerLogoColor
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
 
-                                                    StyledText {
-                                                        visible: previewEntry.windows.length > 1
-                                                        text: root.previewWindowTag(previewWindow.modelData)
-                                                        color: Theme.surfaceVariantText
-                                                        font.pixelSize: Theme.fontSizeSmall
-                                                        font.weight: Font.DemiBold
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                    }
+                                                StyledText {
+                                                    visible: preview.names
+                                                    text: root.providerDisplayName(previewEntry.modelData)
+                                                    color: Theme.surfaceText
+                                                    font.pixelSize: Theme.fontSizeSmall
+                                                    font.weight: Font.DemiBold
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
 
-                                                    StyledText {
-                                                        objectName: "preview-number"
-                                                        text: root.previewNumber(previewWindow.modelData)
-                                                        color: root.previewWindowColor(previewWindow.modelData)
-                                                        font.pixelSize: Theme.fontSizeSmall
-                                                        font.weight: Font.Bold
+                                                Repeater {
+                                                    model: previewEntry.windows
+
+                                                    Row {
+                                                        id: previewWindow
+                                                        required property var modelData
+                                                        required property int index
+                                                        spacing: preview.compact ? 2 : 3
                                                         anchors.verticalCenter: parent.verticalCenter
+
+                                                        StyledText {
+                                                            visible: previewWindow.index > 0
+                                                            text: "/"
+                                                            color: Theme.withAlpha(Theme.surfaceText, 0.3)
+                                                            font.pixelSize: Theme.fontSizeSmall
+                                                            font.weight: Font.DemiBold
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                        }
+
+                                                        StyledText {
+                                                            visible: previewEntry.windows.length > 1
+                                                            text: root.previewWindowTag(previewWindow.modelData)
+                                                            color: Theme.surfaceVariantText
+                                                            font.pixelSize: Theme.fontSizeSmall
+                                                            font.weight: Font.DemiBold
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                        }
+
+                                                        QuotaValue {
+                                                            quota: previewWindow.modelData
+                                                            t: root.t
+                                                            mode: preview.resetMode
+                                                            sample: true
+                                                            objectName: "preview-number"
+                                                            text: root.previewNumber(previewWindow.modelData)
+                                                            color: root.previewWindowColor(previewWindow.modelData)
+                                                            font.pixelSize: Theme.fontSizeSmall
+                                                            font.weight: Font.Bold
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    StyledText {
-                                        visible: preview.entries.length === 0
-                                        text: t("pill.no_data", "N/A")
-                                        color: Theme.surfaceVariantText
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        font.weight: Font.DemiBold
+                                        StyledText {
+                                            visible: preview.entries.length === 0
+                                            text: t("pill.no_data", "N/A")
+                                            color: Theme.surfaceVariantText
+                                            font.pixelSize: Theme.fontSizeSmall
+                                            font.weight: Font.DemiBold
+                                        }
                                     }
                                 }
                             }
@@ -3161,7 +3195,7 @@ PluginSettings {
                                     id: verticalEntry
                                     required property string modelData
                                     readonly property var windows: root.previewWindows(modelData)
-                                    spacing: 1
+                                    spacing: preview.resetMode === "compact" && windows.length > 1 ? 3 : 1
 
                                     ProviderLogo {
                                         providerId: verticalEntry.modelData
@@ -3170,12 +3204,31 @@ PluginSettings {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                     }
 
-                                    StyledText {
-                                        text: root.previewNumber(verticalEntry.windows[0] || {})
-                                        color: verticalEntry.windows.length === 1 ? root.previewWindowColor(verticalEntry.windows[0]) : root.previewColor(BarWindows.maxPercent(verticalEntry.windows))
-                                        font.pixelSize: Theme.fontSizeSmall - 3
-                                        font.weight: Font.Bold
-                                        anchors.horizontalCenter: parent.horizontalCenter
+                                    Repeater {
+                                        model: verticalEntry.windows
+                                        Column {
+                                            required property var modelData
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            StyledText {
+                                                visible: verticalEntry.windows.length > 1
+                                                text: root.previewWindowTag(parent.modelData)
+                                                color: Theme.surfaceVariantText
+                                                font.pixelSize: Theme.fontSizeSmall - 3
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                            }
+                                            QuotaValue {
+                                                quota: parent.modelData
+                                                t: root.t
+                                                mode: preview.resetMode
+                                                sample: true
+                                                vertical: true
+                                                text: root.previewNumber(quota)
+                                                color: root.previewWindowColor(quota)
+                                                font.pixelSize: Theme.fontSizeSmall - 3
+                                                font.weight: Font.Bold
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                            }
+                                        }
                                     }
                                 }
                             }

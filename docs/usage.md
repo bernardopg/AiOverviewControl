@@ -38,6 +38,15 @@ AiOverviewControl is installed. For the setting keys themselves see
   **Bar usage window**, or choose `highest` to follow the most-constrained
   window. **Primary + secondary** and **All windows** show several windows at
   once, each tagged with its length: `Claude 5h 45% / 7d 80%`.
+- In **Settings → Bar pill → Reset time**, choose **Countdown** to see
+  `5h 18% · 2h55m / 7d 3% · 6d22h`. On a vertical bar the time sits below
+  each percentage. Choose **Time progress** for a neutral line that fills
+  from left to right as the window elapses. Half a line means half the time
+  has passed, regardless of the percentage used or remaining. **Off** keeps
+  the original layout. You can drag a long horizontal preview sideways.
+  The clock updates locally between refreshes. A missing, invalid or past
+  reset hides the indicator until fresh data arrives. The line also needs a
+  known window length. Balances and readings without a limit stay unchanged.
 - Hover the pill to see which window each number comes from and when it resets.
   A window heading for exhaustion before its reset (see [Pace](#pace)) adds
   **used up in 2h 10m at this pace**; a window on pace adds nothing.
