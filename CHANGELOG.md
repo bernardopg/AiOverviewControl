@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update the ClusterFuzzLite Python builder to the December 14 OSS-Fuzz image after its seven-day quarantine.
+
 ## 2.11.0 - 2026-12-21
 
 [Release guide](docs/releases/2.11.0.md) · [Settings](docs/configuration.md) · [Installation](docs/installation.md)
