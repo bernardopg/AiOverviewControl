@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 
 import atheris
@@ -223,10 +224,13 @@ def test_one_input(data):
 
 
 def corpus_path(value):
-    path = Path(value).resolve()
-    # ClusterFuzzLite builds seeds under its own work directory.
-    if path.is_relative_to(Path.cwd()) or path.is_relative_to(Path(tempfile.gettempdir())) or path.is_relative_to("/work"):
-        return path
+    candidate = Path(os.path.abspath(value))
+    for base in (Path.cwd(), Path(tempfile.gettempdir()), Path("/work")):
+        if not candidate.is_relative_to(base):
+            continue
+        path = candidate.resolve()
+        if path.is_relative_to(base):
+            return path
     raise SystemExit("Use a corpus directory under the working or temporary directory")
 
 

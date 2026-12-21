@@ -26,6 +26,7 @@ import argparse
 import json
 import re
 import sys
+import os
 from pathlib import Path
 
 HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
@@ -114,9 +115,13 @@ def continuation_lines(text):
 def checked_path(value):
     # Reports and badge files belong to the checkout or a private test tree.
     import tempfile
-    path = Path(value).resolve()
-    if path.is_relative_to(Path.cwd().resolve()) or path.is_relative_to(Path(tempfile.gettempdir()).resolve()):
-        return path
+    candidate = Path(os.path.abspath(value))
+    for base in (Path.cwd(), Path(tempfile.gettempdir())):
+        if not candidate.is_relative_to(base):
+            continue
+        path = candidate.resolve()
+        if path.is_relative_to(base):
+            return path
     raise SystemExit("Coverage path outside the working or temporary directory")
 
 
@@ -136,8 +141,13 @@ def main():
 
     rows = []
     for path, lines in coverage.items():
-        source = (root / path).resolve()
-        if not source.is_relative_to(root) or not source.is_file():
+        candidate = root / path
+        if not candidate.is_relative_to(root) or ".." in candidate.parts:
+            parser.error("Invalid coverage source path")
+        source = candidate.resolve()
+        if not source.is_relative_to(root):
+            parser.error("Coverage source outside the checkout")
+        if not source.is_file():
             parser.error("Invalid or missing coverage source")
         skip = continuation_lines(source.read_text(errors="replace"))
         counted = {int(n): hits for n, hits in lines.items() if int(n) not in skip}

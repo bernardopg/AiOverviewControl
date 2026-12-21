@@ -21,7 +21,7 @@ env:
   ACTIONLINT_VERSION: "1.7.12"
   ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
   SHELLCHECK_VERSION: "v0.12.0"
-  SHELLCHECK_SHA256: "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
+  SHELLCHECK_SHA256: "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e"
   CROWDIN_CLI_VERSION: "5.6.1"
   CROWDIN_CLI_SHA256: "b8829ab32527a94f28087ab4fbd1e9e868de533ecd70b54984d9e4106b7023c5"
   KCOV_VERSION: "44"
@@ -333,7 +333,7 @@ jobs:
       - name: Install shellcheck (verified checksum)
         run: |
           TARBALL="/tmp/shellcheck.tar.gz"
-          curl -fsSL \
+          curl -fsSL --retry 3 --max-time 120 \
             "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.gz" \
             -o "$TARBALL"
           echo "${SHELLCHECK_SHA256}  ${TARBALL}" | sha256sum --check --strict

@@ -13,6 +13,7 @@ instead of being overwritten by the next sync.
 """
 import json
 import sys
+import os
 from pathlib import Path
 
 SOURCES = {"i18n/en.json", "translations/en.json"}
@@ -20,9 +21,13 @@ SOURCES = {"i18n/en.json", "translations/en.json"}
 
 def bundles(root):
     import tempfile
-    root = root.resolve()
-    if not (root.is_relative_to(Path.cwd()) or root.is_relative_to(Path(tempfile.gettempdir()))
-            or root == Path(__file__).resolve().parent.parent):
+    candidate = Path(os.path.abspath(root))
+    for base in (Path.cwd(), Path(tempfile.gettempdir()), Path(__file__).resolve().parent.parent):
+        if candidate.is_relative_to(base):
+            root = candidate.resolve()
+            if root.is_relative_to(base):
+                break
+    else:
         raise SystemExit("Compare exports in the checkout or temporary directory")
     found = {}
     for folder in ("i18n", "translations"):

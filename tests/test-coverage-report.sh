@@ -82,4 +82,15 @@ if "$ROOT/scripts/coverage" "$TMP" 2>"$TMP/err"; then
 fi
 test -s "$TMP/sample.bash" || fail "deleted unrelated file"
 
+# An input file must not direct the reader outside the declared source tree.
+mkdir "$TMP/root"
+ln -s ../sample.bash "$TMP/root/escaped.bash"
+for name in ../sample.bash escaped.bash; do
+  jq -n --arg name "$name" '{coverage:{($name):{"1":1}}}' > "$TMP/escape.json"
+  if "$ROOT/scripts/coverage-report" "$TMP/escape.json" "$TMP/root" 2>"$TMP/err"; then
+    fail "accepted source outside root: $name"
+  fi
+  grep -Eq 'Invalid coverage source path|outside the checkout' "$TMP/err" || fail "wrong path error"
+done
+
 echo "OK: coverage-report statement counting, minimum gate and badge"
