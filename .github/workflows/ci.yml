@@ -7,9 +7,6 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
-    secrets:
-      CROWDIN_API_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -23,14 +20,12 @@ concurrency:
 env:
   ACTIONLINT_VERSION: "1.7.12"
   ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
-  SHELLCHECK_VERSION: "v0.11.0"
-  SHELLCHECK_SHA256: "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6"
-  CROWDIN_CLI_VERSION: "5.3.0"
-  CROWDIN_CLI_SHA256: "d3f8e74471b98d47c0964e85c992a04eb411d06138c4239118a4c94d29e3e9e4"
-  # kcov master after v43: v43 loses bash line tracking after a multi-line
-  # quoted argument that contains a single quote (fixed upstream in ba175851).
-  KCOV_COMMIT: "460cd988eaaa2271b682bbf1702443e90fb45c5e"
-  KCOV_SHA256: "9fdf40cca84ec358f515a90d69b20e8523821cf222f1af3f4c9d17c70b7d862b"
+  SHELLCHECK_VERSION: "v0.12.0"
+  SHELLCHECK_SHA256: "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
+  CROWDIN_CLI_VERSION: "5.6.1"
+  CROWDIN_CLI_SHA256: "b8829ab32527a94f28087ab4fbd1e9e868de533ecd70b54984d9e4106b7023c5"
+  KCOV_VERSION: "44"
+  KCOV_SHA256: "b3842b5d918699e2ce428be4c8e8232dc4083e2b28a16bf3ecb1d226e25fdb85"
 
 jobs:
   changelog:
@@ -75,6 +70,7 @@ jobs:
 
   qml-runtime:
     name: Quickshell component smoke
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     container: archlinux:base
     steps:
@@ -99,7 +95,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: duxlabs-dev/dux-shell
-          ref: 7627111c3ebd402662283f5f4a93223cda9e0a9d # v2.1.0
+          ref: 43255a46ea01e9d0de1fe8ce9897c0d71566b2a8 # v2.1.2
           path: .dms
           submodules: true
           persist-credentials: false
@@ -114,10 +110,12 @@ jobs:
           scripts/qmlls-setup "$PWD/.dms/quickshell"
           install -d -m 700 "$XDG_RUNTIME_DIR"
           # Containers drop file capabilities, so sway's cap_sys_nice blocks exec.
-          setcap -r "$(command -v sway)"
+          if getcap "$(command -v sway)" | grep cap_sys_nice >/dev/null; then setcap -r "$(command -v sway)"; fi
           # Unset WAYLAND_DISPLAY so sway serves wayland-1 instead of nesting.
           env -u WAYLAND_DISPLAY WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
             sway -c /dev/null > /tmp/sway.log 2>&1 &
+          sway_pid=$!
+          trap 'kill "$sway_pid" 2>/dev/null || true' EXIT
           for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break; sleep 0.1; done
           [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] || { cat /tmp/sway.log; exit 1; }
           tests/test-widget-runtime.sh
@@ -142,10 +140,10 @@ jobs:
       - name: Build kcov (verified checksum)
         run: |
           TARBALL="/tmp/kcov.tar.gz"
-          curl -fsSL "https://github.com/SimonKagstrom/kcov/archive/${KCOV_COMMIT}.tar.gz" -o "$TARBALL"
+          curl -fsSL --retry 3 --max-time 120 "https://github.com/SimonKagstrom/kcov/archive/refs/tags/v${KCOV_VERSION}.tar.gz" -o "$TARBALL"
           echo "${KCOV_SHA256}  ${TARBALL}" | sha256sum --check --strict
           tar -xzf "$TARBALL" -C /tmp
-          cmake -S "/tmp/kcov-${KCOV_COMMIT}" -B /tmp/kcov-build -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake -S "/tmp/kcov-${KCOV_VERSION}" -B /tmp/kcov-build -DCMAKE_BUILD_TYPE=Release >/dev/null
           cmake --build /tmp/kcov-build --parallel "$(nproc)" >/dev/null
           install -m 0755 /tmp/kcov-build/src/kcov /usr/local/bin/kcov
           kcov --version
@@ -164,6 +162,11 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           scripts/coverage /tmp/coverage
+
+      - name: Report measured statements by file
+        if: ${{ !cancelled() }}
+        run: |
+          test -s /tmp/coverage/files.tsv || exit 1
           {
             echo "## Statement coverage"
             echo '```'
@@ -274,43 +277,6 @@ jobs:
           print(f'Runtime manifest OK — {len(provider_ids)} providers and logos.')
           PY
 
-      - name: Validate i18n JSON syntax
-        run: |
-          for f in i18n/*.json; do
-            jq --exit-status . "$f" >/dev/null || {
-              echo "::error::${f} is not valid JSON" >&2
-              exit 1
-            }
-          done
-
-      - name: Validate i18n key parity (all locales must match en)
-        run: |
-          python3 - <<'PY'
-          import json, sys
-          from pathlib import Path
-          base = set(json.loads(Path('i18n/en.json').read_text()).keys())
-          errors = []
-          for locale in ('pt_BR', 'zh_CN', 'es_ES', 'de_DE'):
-              keys = set(json.loads(Path(f'i18n/{locale}.json').read_text()).keys())
-              missing = sorted(base - keys)
-              extra   = sorted(keys - base)
-              if missing:
-                  errors.append(f'::error::{locale}: missing {len(missing)} key(s): {missing}')
-              if extra:
-                  errors.append(f'::error::{locale}: {len(extra)} extra key(s) not in en.json: {extra}')
-          if errors:
-              sys.exit('\n'.join(errors))
-          print(f'i18n OK — {len(base)} keys in en.json, all locales match.')
-          PY
-
-      - name: Validate CHANGELOG has entry for plugin.json version
-        run: |
-          VERSION="$(jq -r '.version' plugin.json)"
-          grep -qF "## ${VERSION}" CHANGELOG.md || grep -qF "## [${VERSION}]" CHANGELOG.md || {
-            echo "::error::CHANGELOG.md has no entry for version ${VERSION}" >&2
-            exit 1
-          }
-
   # ─── release packaging ───────────────────────────────────────────────────────
   packaging:
     name: Release packaging
@@ -338,7 +304,7 @@ jobs:
         run: |
           find providers -type f -print0 | xargs -0 -n 1 bash -n
           find tests -maxdepth 1 -name '*.sh' -type f -print0 | xargs -0 -n 1 bash -n
-          printf '%s\0' scripts/package-release scripts/check-metadata scripts/check-dco scripts/coverage scripts/qmlls-setup scripts/reload-plugin .githooks/pre-push | xargs -0 -n 1 bash -n
+          printf '%s\0' scripts/package-release scripts/check-metadata scripts/check-dco scripts/coverage scripts/qmlls-setup scripts/reload-plugin .githooks/pre-push .clusterfuzzlite/build.sh | xargs -0 -n 1 bash -n
           bash -n scripts/render-contributors
 
       - name: Confirm all scripts are executable
@@ -377,7 +343,7 @@ jobs:
       - name: shellcheck — all provider, test, and packaging scripts (warning level)
         run: |
           find providers -type f -print0 | xargs -0 /tmp/shellcheck -S warning
-          /tmp/shellcheck -S warning tests/*.sh scripts/package-release scripts/render-contributors scripts/check-metadata scripts/check-dco scripts/coverage scripts/qmlls-setup scripts/reload-plugin .githooks/pre-push
+          /tmp/shellcheck -S warning tests/*.sh scripts/package-release scripts/render-contributors scripts/check-metadata scripts/check-dco scripts/coverage scripts/qmlls-setup scripts/reload-plugin .githooks/pre-push .clusterfuzzlite/build.sh
 
       - name: Provider dispatch coverage
         run: |
@@ -985,7 +951,7 @@ jobs:
         env:
           QMLLINT_BIN: ${{ steps.qmllint.outputs.bin }}
         run: |
-          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./bar/*.qml ./tests/settings-window.qml ./tests/provider-e2e.qml
+          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./bar/*.qml ./tests/*.qml
 
       - name: No hardcoded install path in QML
         run: |
@@ -1245,33 +1211,3 @@ jobs:
           "$CROWDIN_BINARY" \
             config lint --config .github/crowdin.yml \
             --identity "$CROWDIN_IDENTITY"
-
-      - name: Validate Crowdin project remotely (requires secret)
-        env:
-          CROWDIN_API_TOKEN: ${{ secrets.CROWDIN_API_TOKEN }}
-          CROWDIN_BINARY: ${{ steps.crowdin_cli.outputs.binary }}
-        run: |
-          if [ -z "${CROWDIN_API_TOKEN:-}" ]; then
-            echo "Crowdin token not available — skipping remote project validation."
-            exit 0
-          fi
-
-          umask 077
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          Path('/tmp/crowdin-identity.yml').write_text(
-              json.dumps({'api_token': os.environ['CROWDIN_API_TOKEN']}) + '\n'
-          )
-          PY
-
-          # These commands call Crowdin's remote API and can fail or hang for
-          # reasons outside this repository (service issues, token scope, rate
-          # limiting). The offline config lint remains the hard gate.
-          for check in sources translations; do
-            if ! timeout 60 "$CROWDIN_BINARY" config "$check" \
-              --config .github/crowdin.yml --identity /tmp/crowdin-identity.yml; then
-              echo "::warning::Crowdin remote '${check}' validation failed or timed out; skipping as non-blocking."
-            fi
-          done

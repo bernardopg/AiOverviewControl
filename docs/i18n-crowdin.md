@@ -44,7 +44,7 @@ Project URL: https://pt.crowdin.com/project/aioverviewcontrol
 
 Translations are reviewed in pull requests, so the repository is the source of truth for what ships, and Crowdin is where translators propose changes. The **Crowdin sync** workflow (`.github/workflows/crowdin.yml`) keeps both sides equal:
 
-- On every push to `main` that touches `i18n/`, `translations/`, `.github/crowdin.yml` or the workflow, it downloads Crowdin's translations with the current `crowdin.yml` and compares them (`scripts/crowdin-drift`) with the new commit and with the one before the push. Equal to the new commit means Crowdin already holds the change, so nothing is uploaded. Equal to the previous commit means this push brings the change, so it uploads the sources and the repository's translations, approving them. Equal to neither means someone changed a translation in Crowdin that never reached the repository: the workflow uploads nothing, so that work is not overwritten, and fails with the list of differences.
+- On every push to `main` that touches `i18n/`, `translations/`, `.github/crowdin.yml` or the workflow, it downloads Crowdin's translations with the current `crowdin.yml` and compares them (`scripts/crowdin-drift`) with the new commit and with the one before the push. When translations already match, a change to the English bundles or file mapping still triggers a source upload. Equal to the previous commit means this push brings the change, so it uploads the sources and the repository's translations, approving them and verifying a fresh export. Equal to neither means someone changed a translation in Crowdin that never reached the repository: the workflow uploads nothing, so that work is not overwritten, and fails with the list of differences.
 - Every Monday it runs the same comparison against `main`, so a translation approved in Crowdin surfaces as a failed run.
 
 To bring Crowdin's changes into the repository:
@@ -93,5 +93,5 @@ CI validates:
 - Every `i18n/*.json` file for JSON syntax and exact key and placeholder parity with `i18n/en.json`, and every `t("key")` lookup in QML (`tests/test-i18n.sh`).
 - Every provider note and every prose readiness detail has a key, and every `plugin.json` dash term is translated in each `translations/*.json` (`tests/test-i18n.sh`).
 - `scripts/crowdin-drift` against fixture exports (`tests/test-crowdin-drift.sh`).
-- `.github/crowdin.yml` with the checksum-verified Crowdin CLI as an offline hard gate; with `CROWDIN_API_TOKEN` it also confirms that Crowdin resolves every source and translation path.
+- `.github/crowdin.yml` with the checksum-verified Crowdin CLI as an offline hard gate. Only the sync job on `main` receives `CROWDIN_API_TOKEN`. It removes the identity file even on failure.
 - The QML files with `qmllint`.

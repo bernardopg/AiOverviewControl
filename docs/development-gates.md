@@ -28,10 +28,18 @@ See [update-audit.md](update-audit.md) for verified upstream versions and the
 scope of repository-managed tooling.
 `tests/test-workflow-dependencies.sh` guards immutable external action references,
 downloaded-tool checksums and the Crowdin 5 native launcher. This offline test
-does not discover future releases; Dependabot covers actions, while pinned binary
+does not discover future releases; Dependabot covers actions, pip and Docker, while pinned binary
 versions still need explicit upstream review.
 
 ## Security scans
+
+GitHub-managed CodeQL runs the extended suite for Actions, JavaScript/TypeScript
+and Python with remote and local sources. Keep the managed setup enabled.
+A second workflow uploading the same categories would duplicate results.
+ShellCheck, Qt syntax checks and native tests cover the other runtime surfaces.
+The security job starts both fuzzers together, waits for both and fails on
+either exit status. Scorecard reports the actual single-maintainer policy.
+
 
 `.github/workflows/security.yml` runs on every PR, push to `main` and weekly:
 
@@ -52,7 +60,7 @@ GH_TOKEN="$(gh auth token)" zizmor --min-severity=medium .github/workflows
 Test fixtures must use obviously fake values (`fixture-work`, `offline-lint-placeholder`)
 that match no real credential format. If gitleaks flags a fixture, change the
 fixture rather than adding an allowlist. `scorecard.yml` publishes the OpenSSF
-Scorecard weekly and on branch-protection changes, and the Release workflow
+Scorecard on main, weekly and on branch-protection changes, and the Release workflow
 attests build provenance for the published archives (see
 [SECURITY.md](../.github/SECURITY.md#verifying-a-release)).
 
@@ -278,6 +286,12 @@ statement coverage of `providers/` and `scripts/`, with a per-file table in
 does. Coverage is at 100%; the gate leaves room for a hard-to-fake branch, but
 a new adapter or script ships with tests for every statement.
 
+The reporter checks that every provider file and every Bash script in
+`scripts/` except the coverage runner is present exactly once. Empty reports,
+missing sources and paths outside the source root fail. Use a fresh output
+directory under the checkout or temporary directory. Subsequent runs reuse
+only a directory marked by the runner.
+
 The README coverage badge reads `coverage` from `docs/badges.json`: the whole
 percentage, rounded down, so it never states more than was measured. CI runs
 with `AIOC_COVERAGE_BADGE=check` and fails, naming the measured number, when
@@ -310,14 +324,14 @@ has the same problem; the `local`/`declare` form does not.
 kcov 43 loses line tracking after a command whose multi-line quoted argument
 contains a single quote, such as SQL with `''` literals: the statements after
 it read as unexecuted. kcov fixed this after 43 (commit `ba175851`), so CI
-builds kcov from a pinned, checksum-verified commit (`KCOV_COMMIT` in
-`ci.yml`). Locally, build the same commit when the packaged kcov is 43 or
+builds the checksum-verified v44 release. Build it locally if your kcov is 43 or
 older:
 
 ```bash
 git clone https://github.com/SimonKagstrom/kcov /tmp/kcov && cd /tmp/kcov
-git checkout 460cd988eaaa2271b682bbf1702443e90fb45c5e
+git checkout v44
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+cd -
 PATH="/tmp/kcov/build/src:$PATH" scripts/coverage
 ```
 

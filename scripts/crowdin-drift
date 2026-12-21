@@ -19,9 +19,16 @@ SOURCES = {"i18n/en.json", "translations/en.json"}
 
 
 def bundles(root):
+    import tempfile
+    root = root.resolve()
+    if not (root.is_relative_to(Path.cwd()) or root.is_relative_to(Path(tempfile.gettempdir()))
+            or root == Path(__file__).resolve().parent.parent):
+        raise SystemExit("Compare exports in the checkout or temporary directory")
     found = {}
     for folder in ("i18n", "translations"):
         for path in sorted((root / folder).glob("*.json")):
+            if not path.resolve().is_relative_to(root):
+                raise SystemExit("Translation outside the bundle directory")
             relative = f"{folder}/{path.name}"
             if relative not in SOURCES:
                 found[relative] = path

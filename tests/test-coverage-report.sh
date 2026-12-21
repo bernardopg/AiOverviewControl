@@ -67,4 +67,19 @@ if "$ROOT/scripts/coverage-report" "$TMP/codecov.json" "$TMP" --badge-check "$TM
 fi
 grep -q 'says coverage 86, measured 85' "$TMP/err" || fail "stale badge message: $(cat "$TMP/err")"
 
+mkdir "$TMP/providers" "$TMP/scripts"
+cp "$TMP/sample.bash" "$TMP/providers/omitted.bash"
+if "$ROOT/scripts/coverage-report" "$TMP/codecov.json" "$TMP" --require-shell 2>"$TMP/err"; then
+  fail "accepted an incomplete inventory"
+fi
+grep -q 'omitted.bash' "$TMP/err" || fail "missing file not reported"
+echo '{"coverage":{}}' > "$TMP/empty.json"
+if "$ROOT/scripts/coverage-report" "$TMP/empty.json" "$TMP" 2>"$TMP/err"; then
+  fail "accepted an empty coverage report"
+fi
+if "$ROOT/scripts/coverage" "$TMP" 2>"$TMP/err"; then
+  fail "accepted unrelated output directory"
+fi
+test -s "$TMP/sample.bash" || fail "deleted unrelated file"
+
 echo "OK: coverage-report statement counting, minimum gate and badge"

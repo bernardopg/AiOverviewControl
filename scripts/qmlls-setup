@@ -19,7 +19,7 @@ fi
 
 out=${XDG_CACHE_HOME:-$HOME/.cache}/dms-qmlls
 rm -rf "$out" && mkdir -p "$out/qs"
-cp -rL "$src"/. "$out/qs/"
+cp -RL "$src"/. "$out/qs/"
 chmod -R u+w "$out/qs"
 
 find "$out/qs" -type d | while read -r dir; do

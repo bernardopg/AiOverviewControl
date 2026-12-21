@@ -68,7 +68,7 @@ bash "$ROOT/providers/get-claude-usage" > /dev/null
 [ -f "$PROFILE_CACHE/claude-usage-cache.json" ] || fail "usage cache not migrated to XDG dir"
 
 # --- Caches never pollute ~/.claude; stats-cache.json is still read ---
-! find "$CLAUDE_CONFIG_DIR" -name "*cache*.json" ! -name "stats-cache.json" | grep -q . \
+! find "$CLAUDE_CONFIG_DIR" -name "*cache*.json" ! -name "stats-cache.json" | grep . >/dev/null \
   || fail "plugin wrote a cache into CLAUDE_CONFIG_DIR"
 grep -q '^ALLTIME_MESSAGES=42$' <<<"$(bash "$ROOT/providers/get-claude-usage")" \
   || fail "stats-cache.json no longer read"

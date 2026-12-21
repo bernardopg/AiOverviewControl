@@ -178,6 +178,14 @@ def test_one_input(data):
     check(provider, run(provider, status, body))
 
 
+def corpus_path(value):
+    path = Path(value).resolve()
+    # ClusterFuzzLite builds seeds under its own work directory.
+    if path.is_relative_to(Path.cwd()) or path.is_relative_to(Path(tempfile.gettempdir())) or path.is_relative_to("/work"):
+        return path
+    raise SystemExit("Use a corpus directory under the working or temporary directory")
+
+
 def seed_corpus(directory):
     """Seed with every JSON fixture, prefixed by provider and status bytes."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -192,12 +200,12 @@ def seed_corpus(directory):
 def main():
     seeds = next((arg.split("=", 1)[1] for arg in sys.argv if arg.startswith("--write-seeds=")), None)
     if seeds:
-        seed_corpus(Path(seeds))
+        seed_corpus(corpus_path(seeds))
         shutil.rmtree(WORK, ignore_errors=True)
         return
     args = [arg for arg in sys.argv if not arg.startswith("--corpus=")]
     corpus = next((arg.split("=", 1)[1] for arg in sys.argv if arg.startswith("--corpus=")), None)
-    corpus_dir = Path(corpus) if corpus else WORK / "corpus"
+    corpus_dir = corpus_path(corpus) if corpus else WORK / "corpus"
     seed_corpus(corpus_dir)
     try:
         atheris.Setup(args + [str(corpus_dir)], test_one_input)

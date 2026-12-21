@@ -1,88 +1,51 @@
-# Project dependency and workflow audit
+# Dependency and workflow audit
 
-Verified against official stable releases on 2026-10-22 UTC (Dux Shell pin updated on 2026-11-04). This document
-covers repository-managed tooling only, not the developer's host packages.
+Verified on 2026-12-21 against upstream releases and repository settings.
+Updates normally wait seven days. The pinned versions below are the versions
+tested for this release. Runner images and distribution packages can change.
 
-## Update policy
+## Automated updates
 
-New upstream releases are adopted only after a **seven-day quarantine**, so a
-compromised or quickly retracted release has time to be pulled before it reaches
-this repository. Dependabot applies the same rule (`cooldown: default-days: 7` in
-`.github/dependabot.yml`). That is why some pins below trail the newest upstream
-tag on the audit date.
+[Dependabot](../.github/dependabot.yml) checks GitHub Actions at the root,
+Python wheels in `tests/fuzz` and the Dockerfile in `.clusterfuzzlite` every
+Monday. Keep the Atheris hashes and image digest when accepting changes.
+Binary downloads, the static jq build argument and the Dux checkout require
+a separate release and digest review. The plugin has no npm or Rust lockfile.
 
-## GitHub Actions
+## Pinned tools
 
-All external action references use immutable commit SHAs matching these releases.
-Annotated tags are resolved to the commit they point at, and `zizmor` checks that
-each version comment matches its SHA.
+| Consumer | Verified version | Source |
+| --- | --- | --- |
+| Git checkout | 7.0.1 | [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) |
+| Path labels | 7.0.0 | [labeler](https://github.com/actions/labeler/releases/tag/v7.0.0) |
+| Provenance | 4.2.2 | [attest-build-provenance](https://github.com/actions/attest-build-provenance/releases/tag/v4.2.2) |
+| OpenSSF | 2.6.0 | [scorecard-action](https://github.com/ossf/scorecard-action/releases/tag/v2.6.0) |
+| Scorecard upload | 4.39.7 | [codeql-action](https://github.com/github/codeql-action/releases/tag/v4.39.7) |
+| Workflow syntax | 1.7.12 | [actionlint](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) |
+| Shell diagnostics | 0.12.0 | [ShellCheck](https://github.com/koalaman/shellcheck/releases/tag/v0.12.0) |
+| Statement coverage | 44 | [kcov](https://github.com/SimonKagstrom/kcov/releases/tag/v44) |
+| Translation lint and sync | 5.6.1 | [Crowdin CLI](https://github.com/crowdin/crowdin-cli/releases/tag/5.6.1) |
+| Secret patterns | 8.30.1 | [Gitleaks](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) |
+| Verified secrets | 3.100.1 | [TruffleHog](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.100.1) |
+| Workflow security | 1.33.1 | [zizmor](https://github.com/zizmorcore/zizmor/releases/tag/v1.33.1) |
+| Native integration | 2.1.2 | [Dux Shell](https://github.com/duxlabs-dev/dux-shell/releases/tag/v2.1.2) |
 
-- [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1):
-  `3d3c42e5aac5ba805825da76410c181273ba90b1`. Every checkout sets
-  `persist-credentials: false`.
-- [labeler v7.0.0](https://github.com/actions/labeler/releases/tag/v7.0.0):
-  `bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13`.
-- [attest-build-provenance v4.2.2](https://github.com/actions/attest-build-provenance/releases/tag/v4.2.2):
-  `4d101475d8b20a2381f78447822ac1eab6504dd8`. Signs SLSA provenance for the
-  release `.zip` and `.tar.gz`.
-- [scorecard-action v2.5.0](https://github.com/ossf/scorecard-action/releases/tag/v2.5.0):
-  `fa7117db83c52d787ae5a89f350999701505d78e` (resolved annotated tag).
-- [codeql-action/upload-sarif v4.39.3](https://github.com/github/codeql-action/releases/tag/v4.39.3):
-  `33d7b85da1a04171e211befe2c739303b9a4c066`, adopted through Dependabot after
-  the quarantine window.
-- `softprops/action-gh-release` was removed: the runner's own `gh release create
-  --verify-tag` publishes the release, so no third-party action holds
-  `contents: write`.
+Use the exact hashes in [CI](../.github/workflows/ci.yml),
+[security](../.github/workflows/security.yml), [Crowdin](../.github/workflows/crowdin.yml)
+and [ClusterFuzzLite](../.github/workflows/cflite.yml). The native gate checks
+out Dux Shell with its submodules and uses headless Sway. Dux Shell 2.2.1 and
+TruffleHog 3.100.2 were inside the seven-day window at review time.
 
-## Downloaded CI tools
+## Delivery boundaries
 
-Each binary is downloaded from its official GitHub release and checked against a
-pinned SHA-256 before it runs.
+The [workflow tests](../tests/test-workflow-dependencies.sh) check immutable
+action references, checkout credentials, binary checksums, the release job
+order and Dependabot directories. The [release job](../.github/workflows/release.yml)
+first checks main ancestry and a signed tag with a temporary GPG keyring.
+Reusable CI runs without repository secrets. The publishing job checks the tag
+again and attaches both archives, checksums and provenance.
 
-- [actionlint 1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12)
-  and [ShellCheck 0.11.0](https://github.com/koalaman/shellcheck/releases/tag/v0.11.0)
-  are current.
-- [Crowdin CLI 5.3.0](https://github.com/crowdin/crowdin-cli/releases/tag/5.3.0):
-  native `crowdin-linux-x64`, SHA-256
-  `d3f8e74471b98d47c0964e85c992a04eb411d06138c4239118a4c94d29e3e9e4`. 5.4.0 and
-  5.5.0 were inside the quarantine window. Remote checks remain conditional on
-  repository secrets; identity files have private permissions.
-- [gitleaks 8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1):
-  `gitleaks_8.30.1_linux_x64.tar.gz`, SHA-256
-  `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`.
-- [TruffleHog 3.99.2](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.99.2):
-  `trufflehog_3.99.2_linux_amd64.tar.gz`, SHA-256
-  `3c7b0d1dc4278294269bfdd7594bca8bb28c78da0a4a06ad202ded37b48deca4`.
-- [zizmor 1.30.1](https://github.com/zizmorcore/zizmor/releases/tag/v1.30.1):
-  `zizmor-x86_64-unknown-linux-gnu.tar.gz`, SHA-256
-  `e65324f4430c2717591937edcec90ccbefaf14c174f8ec9415e03ca875b46e1a`.
-
-The native UI smoke checks out
-[Dux Shell v2.1.0](https://github.com/duxlabs-dev/dux-shell/releases/tag/v2.1.0)
-from `duxlabs-dev/dux-shell` (`7627111c3ebd402662283f5f4a93223cda9e0a9d`, a
-lightweight tag), with the `dux-qml-common` submodule. It was adopted on its
-publication day, a deliberate exception to the quarantine like the v2.0.0 pin
-before it: distributions already ship it (Arch's `dux-shell` 2.1.0 replaces
-`dms-shell`), so CI must test the API users run. The tag and commit were checked
-against GitHub, and the full widget suite, including the pointer-drag pass, ran
-against that commit locally before the pin changed. The plugin keeps
-`requires_dms: ">=2.0.0"`: 2.1.0 changed no plugin API it uses.
-
-`tests/test-workflow-dependencies.sh` enforces immutable external action refs,
-artifact checksums, the Crowdin native launcher, the secret/workflow scans, scoped
-reusable-workflow secrets, non-persisted checkout credentials and release
-provenance. This offline test cannot detect future releases. Dependabot covers
-the action pins; the downloaded binaries above still need a manual release,
-checksum and compatibility review.
-
-## Runtime and gate boundaries
-
-The plugin is QML/bash and has no npm/Python/Rust application manifest or lockfile,
-so GitHub Actions is the only package ecosystem Dependabot can track.
-Runtime tools come from the installation environment. Ubuntu CI packages follow
-the distribution channel; Quickshell smoke follows the Arch rolling channel and
-installs `jq`, which the widget requires before it enables provider refreshes.
-The Qt5 syntax-only gate is not equivalent to Qt6 semantic validation with Dux Shell
-imports. Neither a floating runner image nor a successful older remote run proves
-an unpushed change compatible; run the documented local gates and fresh remote CI
-before releasing.
+GitHub manages CodeQL with extended queries for Actions, JavaScript/TypeScript
+and Python. Local files and remote inputs are in scope. The Scorecard workflow
+uploads its own SARIF. Its review and branch protection findings reflect the
+single-maintainer policy described in [repository rules](repository-rules.md).

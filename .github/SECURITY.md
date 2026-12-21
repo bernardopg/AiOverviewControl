@@ -99,7 +99,7 @@ git verify-tag "v$VERSION"
 - **Static analysis**: CodeQL code scanning, and the weekly
   [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/bernardopg/AiOverviewControl)
   for supply-chain practices.
-- **Dependencies**: Dependabot security updates and weekly action updates. New
+- **Dependencies**: Dependabot security updates and weekly Actions, fuzzing image and Python dependency checks. New
   upstream releases, including the checksum-pinned CI binaries, are adopted only
   after a seven-day quarantine (see [docs/update-audit.md](../docs/update-audit.md)).
 - **Protected delivery**: `main` accepts changes only through PRs with all

@@ -20,7 +20,7 @@ while IFS= read -r sha; do
         *'[bot]@users.noreply.github.com') continue ;;
     esac
     if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" \
-        | grep -qiF "<${email}>"; then
+        | grep -iF "<${email}>" >/dev/null; then
         echo "::error::$(git log -1 --format='%h %s' "$sha"): missing 'Signed-off-by: Name <${email}>' (commit with git commit -s)" >&2
         missing=1
     fi

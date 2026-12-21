@@ -26,7 +26,7 @@ if "$ROOT/scripts/check-dco" >/dev/null 2>&1; then
   echo 'check-dco accepted missing arguments' >&2
   exit 1
 fi
-"$ROOT/scripts/check-dco" HEAD HEAD | grep -q '^DCO OK:'
+"$ROOT/scripts/check-dco" HEAD HEAD | grep '^DCO OK:' >/dev/null
 mkdir -p "$TMP/repo"
 git -C "$TMP/repo" init -q
 git -C "$TMP/repo" config user.name 'Coverage Fixture'
@@ -42,7 +42,7 @@ grep -q 'DCO check failed' "$TMP/dco.out"
 
 # The metadata gate is offline and passes on the repository's own metadata;
 # its rejection cases live in tests/test-metadata.sh.
-"$ROOT/scripts/check-metadata" | grep -q '^Metadata OK:'
+"$ROOT/scripts/check-metadata" | grep '^Metadata OK:' >/dev/null
 
 # Render contributors in an isolated checkout with a deterministic gh stub.
 mkdir -p "$TMP/render/scripts" "$TMP/render/docs" "$TMP/render/bin"
