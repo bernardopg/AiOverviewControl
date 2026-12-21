@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+### CI
+
+- Updated github/codeql-action/upload-sarif to 4.39.6 for the Scorecard workflow.
+
 
 ## 2.10.0 - 2026-12-14
 
