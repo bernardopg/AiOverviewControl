@@ -46,7 +46,7 @@ ShellRoot {
     }
     QtObject {
         id: service
-        property var data: ({providerSelection:"codex,claude,deepseek,t3code", barWindowOverrides:"codex:all,claude:all"})
+        property var data: ({openrouterView:"account", historyRetention:"10000", providerSelection:"codex,claude,deepseek,t3code", barWindowOverrides:"codex:all,claude:all"})
         property var availablePlugins: ({})
         signal pluginDataChanged(string pluginId)
         function getPluginPath(id) { return Quickshell.env("AIOC_TEST_PLUGIN_DIR"); }
@@ -135,9 +135,20 @@ ShellRoot {
                 suite.check(preview.height < 260 && preview.width > 300, "preview bounds");
                 suite.capture(locale, () => {
                     if (n < 21) Plugin.AiOverviewControlI18n.languageOverride = suite.locales[n - 16];
+                    else {
+                        suite.find("settings-frame").width = 516;
+                        page.category = "providers";
+                    }
                 });
+            } else if (n === 22) {
+                suite.check(page.width <= 516 && suite.find("settings-group-providers").visible, "narrow provider grid");
+                suite.capture("narrow", () => { page.category = "diagnostics"; });
+            } else if (n === 23) {
+                page.checkIndex = 1;
+                suite.click(suite.find("diagnostic-run"));
             } else {
-                suite.check(suite.shots === 7, "missing screenshots");
+                suite.check(!page.checkPassed && page.checkResult === page.t("settings.health.failed", "Check failed"), "failed diagnostic");
+                suite.check(suite.shots === 8, "missing screenshots");
                 page.resetToDefaults();
                 suite.check(suite.find("setting-pillResetMode").selected === "off"
                     && suite.find("setting-pillResetMode").currentValue === page.resetLabels[0], "dropdown reset");

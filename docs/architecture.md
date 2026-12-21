@@ -230,7 +230,7 @@ for test in tests/*.sh; do bash -n "$test"; done
 bash -n scripts/package-release
 find providers -type f -print0 | xargs -0 shellcheck -S warning
 shellcheck -S warning tests/*.sh scripts/package-release
-QT_FORCE_STDERR_LOGGING=1 qmllint *.qml detect/*.qml
+QT_FORCE_STDERR_LOGGING=1 qmllint *.qml detect/*.qml bar/*.qml tests/settings-window.qml
 ./providers/get-provider-health "codex,claude,copilot,pi" | jq .
 ./providers/get-provider-usage "codex,claude,copilot,pi" ./providers/get-copilot-usage | jq .
 ./providers/get-pi-analytics | jq .

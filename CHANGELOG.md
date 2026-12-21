@@ -15,7 +15,7 @@
 
 ### CI
 
-- Exercise the settings window with pointer and keyboard events, check seven rendered states and report animation timings separately from shell statement coverage.
+- Exercise the settings window with pointer and keyboard events, check eight rendered states and report animation timings separately from shell statement coverage.
 
 - Updated github/codeql-action/upload-sarif to 4.39.6 for the Scorecard workflow.
 

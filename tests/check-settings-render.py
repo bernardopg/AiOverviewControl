@@ -6,7 +6,7 @@ from PIL import Image, ImageChops, ImageStat
 
 folder = Path(sys.argv[1])
 frames = {}
-for name in ("en_US", "pt_BR", "de_DE", "es_ES", "zh_CN", "peek", "search"):
+for name in ("en_US", "pt_BR", "de_DE", "es_ES", "zh_CN", "peek", "search", "narrow"):
     with Image.open(folder / f"{name}.png") as image:
         width, height = image.size
         if width < 480 or height < 400:

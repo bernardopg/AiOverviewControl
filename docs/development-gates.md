@@ -86,7 +86,9 @@ exercise. Other monitor/scale and touch configurations still need manual checks.
 
 Settings displays the number of valid history snapshots and the number removed
 by the latest trim. `providers/get-history-stats` reads only local files; the
-settings view refreshes it every five seconds. `history-trim.json` is written
+settings page requests it when History and data opens and then follows the
+configured refresh interval while visible. Rapid reopens reuse a five-second
+snapshot. `history-trim.json` is written
 atomically inside the existing history lock.
 
 ## QML runtime smoke

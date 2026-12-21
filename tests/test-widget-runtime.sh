@@ -43,6 +43,12 @@ printf '{"base":"USD","currency":"%s","rate":5,"date":"2026-09-29","stale":false
 SH
 cat > "$TMP/plugin/providers/get-provider-usage" <<'SH'
 #!/usr/bin/env bash
+if [[ "${AIOC_WINDOW_FIXTURE:-}" == 1 ]]; then
+    [[ "$1" == codex,claude,deepseek,t3code && "$AIOC_HISTORY_MAX" == 10000
+       && "$AIOC_OPENROUTER_VIEW" == account && "$AIOC_CLAUDE_PROFILES" == '{}' && "$AIOC_ANTIGRAVITY_ACCOUNTS" == '{}' ]] || exit 2
+    printf '[{"provider":"codex","usage":{"primary":{"usedPercent":15}}}]\n'
+    exit
+fi
 if [[ "${1:-}" == claude-work* ]]; then
     # The widget must transmit literal profile definitions and retention through
     # both refresh and retry processes, not only through direct adapter tests.
@@ -90,17 +96,22 @@ chmod +x "$TMP/plugin/providers/get-provider-health"
 printf '#!/bin/bash\nexit 1\n' > "$TMP/bin/curl"
 chmod +x "$TMP/bin/curl" "$TMP/plugin/providers/get-exchange-rates"
 if [[ "${AIOC_TEST_POINTER:-0}" == 1 ]]; then
+    cat > "$TMP/plugin/providers/get-codex-usage" <<'SH'
+#!/usr/bin/env bash
+echo '{"error":"private-fixture-message"}'
+SH
+    chmod +x "$TMP/plugin/providers/get-codex-usage"
     cp "$ROOT/tests/settings-window.qml" "$TMP/window.qml"
     captures="${AIOC_CAPTURE_DIR:-$TMP/captures}"
     mkdir -p "$captures"
     env -i HOME="$TMP/home" PATH="$TMP/bin:$PATH" LANG=en_US.UTF-8 AIOC_TEST_PLUGIN_DIR="$TMP/plugin" \
         XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
-        QT_QPA_PLATFORM=wayland QML_XHR_ALLOW_FILE_READ=1 QML_IMPORT_PATH="$IMPORTS" AIOC_CAPTURE_DIR="$captures" \
+        QT_QPA_PLATFORM=wayland QML_XHR_ALLOW_FILE_READ=1 QML_IMPORT_PATH="$IMPORTS" AIOC_CAPTURE_DIR="$captures" AIOC_WINDOW_FIXTURE=1 \
         timeout 40 qs --no-color -p "$TMP/window.qml" >"$TMP/window.log" 2>&1 || {
             tail -40 "$TMP/window.log" >&2
             exit 1
         }
-    if ! grep -q SETTINGS_E2E_OK "$TMP/window.log" || grep -Ei 'E2E FAIL|TypeError|ReferenceError|binding loop|Unable to assign|Cannot assign|will not function' "$TMP/window.log"; then
+    if ! grep -q SETTINGS_E2E_OK "$TMP/window.log" || grep -Ei 'private-fixture-message|E2E FAIL|TypeError|ReferenceError|binding loop|Unable to assign|Cannot assign|will not function' "$TMP/window.log"; then
         tail -40 "$TMP/window.log" >&2
         exit 1
     fi

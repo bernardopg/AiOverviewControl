@@ -247,7 +247,7 @@ profile and account mappings, so a terminal may need its own environment.
 Export, dependency checks and QML lint are copy-only here. Use **History and
 data** for an interactive export.
 
-Its header adds links to upvote, the repository, the issue tracker, and an
+The settings window header adds links to upvote, the repository, the issue tracker, and an
 **About** window with the version, the developer, and ways to support the
 project.
 
