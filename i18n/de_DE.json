@@ -470,6 +470,8 @@
   "resets.result_auth": "Der Anbieter hat die Anmeldung abgelehnt. Öffne einmal seine CLI und versuche es erneut.",
   "resets.result_unavailable": "Derzeit konnte kein Reset verwendet werden.",
   "resets.result_error": "Der Reset wurde nicht bestätigt. Prüfe deine Limits, bevor du es erneut versuchst.",
+  "settings.dash_card": "Dux Shell · KI-Kontingente",
+  "settings.dash_card_desc": "Diese Optionen gelten auch im Übersichts-Editor. Dort können Sie die Karte hinzufügen oder ihre Größe ändern. Die Anbieterzahl ist ein Höchstwert.",
   "dash.reset_minutes": "Reset in {count} Min.",
   "dash.reset_hours": "Reset in {count} Std.",
   "dash.reset_days": "Reset in {count} T.",

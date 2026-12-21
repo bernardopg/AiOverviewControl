@@ -62,22 +62,27 @@ AiOverviewControl is installed. For the setting keys themselves see
 The plugin adds an **AI quotas** card to the Dashboard overview. Open the
 overview, hover the page icon, click the pencil, then **Add widget**.
 
-- A 1x1 card shows the provider closest to its limit as one large number.
-  Larger cards list as many providers as fit, pinned providers first, with a
-  usage bar each; wide or tall cards add the reset time.
+- Use **Settings → Dashboard → Dux Shell · AI quotas** or the card's
+  options in the overview editor. Both edit the same **Providers** and
+  **Tone** choices. Choose **Fit to size** or a maximum of 1, 3 or 6.
+  The editor controls placement and size, from 1×1 to 4×2.
+- The card follows your manual pin order, then lists other providers by
+  consumption. A 1×1 card shows the first value. A 1×2 stacks names and
+  values. With enough room, 3×2 and 4×2 use two columns for six providers.
+  Reset times appear when space permits.
 - The card follows **Show remaining quota** and the same usage colours as the
   pill. A plain balance or reading lists its amount in the neutral colour,
   without a bar. OpenRouter **Key balance** and OpenCode Console balances
   measured against a credit limit or a top-up show the remaining amount in
   both card sizes. Larger cards keep the coloured bar showing the share used.
   **Show remaining quota** never converts an amount into a percentage.
-  In edit mode its options set how many providers to list and the tone.
 - Dux Shell draws the card name and its options, so they follow the Dux Shell language
   (**Settings → Locale**), not the plugin's **Language** setting.
 - It reads the snapshot the bar widget writes after each refresh
   (`~/.cache/AiOverviewControl/dash-snapshot.json`, owner-only) and never
   queries a provider itself, so it needs the bar widget to be loaded.
-- Click it to open the full dashboard.
+- Click the card or focus it and press Enter or Space to open the full
+  dashboard. In edit mode the card stays available for layout changes.
 
 ## The popout
 

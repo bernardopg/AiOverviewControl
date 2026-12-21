@@ -470,6 +470,8 @@
   "resets.result_auth": "The provider rejected the sign-in. Open its CLI once, then try again.",
   "resets.result_unavailable": "No reset could be used right now.",
   "resets.result_error": "The reset was not confirmed. Check your limits before trying again.",
+  "settings.dash_card": "Dux Shell · AI quotas",
+  "settings.dash_card_desc": "These options also apply in the overview editor. Add or resize the card there. The provider count is a maximum.",
   "dash.reset_minutes": "resets in {count} min",
   "dash.reset_hours": "resets in {count} h",
   "dash.reset_days": "resets in {count} d",

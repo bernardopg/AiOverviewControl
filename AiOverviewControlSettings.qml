@@ -8,6 +8,7 @@ import qs.Services
 import qs.Widgets
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
+import qs.Modules.DDash
 import "bar"
 import "presentation/Quota.js" as Quota
 import "lib/BarWindows.js" as BarWindows
@@ -267,7 +268,12 @@ PluginSettings {
         providerLogoColor: ""
     })
 
+    readonly property string dashEntryId: "plugin_" + pluginId
+    readonly property var dashChoices: DashRegistry.sheetOptionSpecs(dashEntryId).filter(s => s.type === "choice")
+
     function resetToDefaults() {
+        for (const spec of dashChoices)
+            DashRegistry.setOption(dashEntryId, spec.key, spec.def);
         for (const key in settingDefaults) {
             saveValue(key, settingDefaults[key]);
         }
@@ -1481,6 +1487,28 @@ PluginSettings {
         groupId: "dashboard"
         groupTitle: t("settings.group.dashboard", "Dashboard")
         groupIcon: "dashboard"
+
+        SubPanel {
+            objectName: "dash-options"
+            visible: root.dashChoices.length > 0
+            panelTitle: t("settings.dash_card", "Dux Shell · AI quotas")
+            panelDescription: t("settings.dash_card_desc", "These options also apply in the overview editor. Add or resize the card there. The provider count is a maximum.")
+
+            Repeater {
+                model: root.dashChoices
+                ValueDropdown {
+                    required property var modelData
+                    width: parent.width
+                    objectName: "setting-dash-" + modelData.key
+                    text: modelData.text
+                    values: modelData.choices.map(c => c.value)
+                    labels: modelData.choices.map(c => c.text)
+                    selected: DashRegistry.option(root.dashEntryId, modelData.key) ?? modelData.def
+                    dropdownWidth: 190
+                    onPicked: value => DashRegistry.setOption(root.dashEntryId, modelData.key, value)
+                }
+            }
+        }
 
         ValueDropdown {
             objectName: "setting-densityMode"

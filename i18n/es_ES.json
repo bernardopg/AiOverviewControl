@@ -470,6 +470,8 @@
   "resets.result_auth": "El proveedor rechazó la sesión. Abre su CLI una vez y vuelve a intentarlo.",
   "resets.result_unavailable": "No se pudo usar ningún reinicio ahora.",
   "resets.result_error": "El reinicio no se confirmó. Revisa tus límites antes de volver a intentarlo.",
+  "settings.dash_card": "Dux Shell · Cuotas de IA",
+  "settings.dash_card_desc": "Estas opciones también se aplican en el editor de la vista general. Añade o redimensiona la tarjeta allí. El número de proveedores es un máximo.",
   "dash.reset_minutes": "se reinicia en {count} min",
   "dash.reset_hours": "se reinicia en {count} h",
   "dash.reset_days": "se reinicia en {count} d",

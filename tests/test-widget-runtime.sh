@@ -101,6 +101,7 @@ if [[ "${AIOC_TEST_POINTER:-0}" == 1 ]]; then
 echo '{"error":"private-fixture-message"}'
 SH
     chmod +x "$TMP/plugin/providers/get-codex-usage"
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" bash "$ROOT/tests/dash-card.sh" "$IMPORTS"
     XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" bash "$ROOT/tests/provider-e2e.sh" "$IMPORTS"
     cp "$ROOT/tests/settings-window.qml" "$TMP/window.qml"
     captures="${AIOC_CAPTURE_DIR:-$TMP/captures}"
@@ -182,7 +183,7 @@ ShellRoot {
         Loader { id: hPill; sourceComponent: widget.horizontalBarPill }
         Loader { id: vPill; sourceComponent: widget.verticalBarPill }
         Plugin.AiOverviewControlSettings { id: settings; visible: false; pluginService: service }
-        Plugin.AiOverviewDashCard { id: dashCard; width: 300; height: 300 }
+        Plugin.AiOverviewDashCard { id: dashCard; live: true; width: 300; height: 300 }
     }
     Plugin.AiOverviewSettingsWindow { visible: false }
     // DMS injects pluginService after the component is built; this instance
