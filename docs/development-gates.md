@@ -103,6 +103,36 @@ configured refresh interval while visible. Rapid reopens reuse a five-second
 snapshot. `history-trim.json` is written
 atomically inside the existing history lock.
 
+## Native provider journeys
+
+With `AIOC_TEST_POINTER=1`, `tests/test-widget-runtime.sh` also runs
+`tests/provider-e2e.sh`. To repeat just this pass under Wayland after
+`scripts/qmlls-setup`, use
+
+```bash
+AIOC_CAPTURE_DIR=/tmp/aioc-providers tests/provider-e2e.sh "$HOME/.cache/dms-qmlls"
+```
+
+The test loads the real widget and provider scripts in a temporary home.
+It starts with four unavailable cards, creates local session data, clicks
+each Retry badge and verifies the remaining error count. Local telemetry
+must recover before a full refresh. It then checks both bar orientations,
+each expanded dashboard panel and the snapshot read by the Dash card.
+Five PNGs capture the initial failure and each recovered provider.
+
+| Provider | Inputs and assertions |
+| --- | --- |
+| Codex / ChatGPT | Offline app-server JSONL exchange, Plus identity, 5-hour and weekly usage, countdown, available resets, usage link, cache reuse and session tokens with unknown cost |
+| Claude | Offline OAuth response, session and weekly percentages, local transcript tokens and Claude details |
+| Antigravity | Two SQLite IDE databases, offline OAuth and quota responses, independent accounts at 75% and 10%, leading identity and expanded account panel |
+| pi | Local JSONL session, two models, 3,500 tokens, $0.75 and a plain reading without a countdown |
+
+The test substitutes HTTP, CLI and keyring boundaries. SQLite, jq, adapter
+processes, history files and Quickshell rendering run locally. It does not
+log into a real account or spend reset credits. The four journeys measure
+provider coverage for these scenarios only. Separate adapter suites exercise
+additional authentication, cache, profile, pricing and malformed-input cases.
+
 ## QML runtime smoke
 
 `tests/test-qml-smoke.sh` requires Quickshell (`qs`) and runs with the Qt offscreen
@@ -124,7 +154,7 @@ precision, unavailable-rate fallback and currency changes during an active reque
 
 `tests/test-widget-runtime.sh` instantiates the actual widget, both bar pills,
 extracted dashboard, settings body and settings window with real Dux Shell imports and
-fixture-only provider scripts. Its default pass keeps the windows hidden. It checks empty-provider bindings and live BRL→USD changes.
+fixture provider scripts for the general smoke pass. Its default pass keeps the windows hidden. It checks empty-provider bindings and live BRL→USD changes.
 The entry point is also compiled through DMS-style cache-busted `file://...?...`
 URLs. It exercises the remaining-quota toggle, both pills, independent Claude
 profiles through actual refresh/retry processes, per-profile analytics, a separate

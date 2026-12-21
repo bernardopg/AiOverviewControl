@@ -101,6 +101,7 @@ if [[ "${AIOC_TEST_POINTER:-0}" == 1 ]]; then
 echo '{"error":"private-fixture-message"}'
 SH
     chmod +x "$TMP/plugin/providers/get-codex-usage"
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" bash "$ROOT/tests/provider-e2e.sh" "$IMPORTS"
     cp "$ROOT/tests/settings-window.qml" "$TMP/window.qml"
     captures="${AIOC_CAPTURE_DIR:-$TMP/captures}"
     mkdir -p "$captures"

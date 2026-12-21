@@ -3083,6 +3083,7 @@ PopoutComponent {
 
                         BadgePill {
                             visible: !!card.provider.error
+                            objectName: "provider-retry-" + card.provider.provider
                             label: root.retryingProviderId === card.provider.provider ? "…" : root.t("card.retry", "Retry")
                             iconName: "refresh"
                             accentColor: Theme.error
@@ -3279,6 +3280,8 @@ PopoutComponent {
                         delegate: AccountBlock {
                             required property var modelData
                             width: parent.width
+                            objectName: "provider-account-" + card.provider.provider + "-" + index
+                            required property int index
                             account: modelData
                         }
                     }
@@ -3763,6 +3766,7 @@ PopoutComponent {
                 }
 
                 StyledRect {
+                    objectName: "telemetry-" + card.provider.provider
                     visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null) || (card.provider.provider === "omp" && root.ompStats !== null) || (card.provider.provider === "t3code" && root.t3codeStats !== null) || (card.provider.provider === "goose" && root.gooseStats !== null) || (card.provider.provider === "droid" && root.droidStats !== null)
                     width: parent.width
                     radius: Theme.cornerRadius + 2

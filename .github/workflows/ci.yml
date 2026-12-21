@@ -82,7 +82,7 @@ jobs:
         # Retried: a single flaky Arch mirror read otherwise fails the job.
         run: |
           for attempt in 1 2 3; do
-            pacman -Syu --noconfirm git jq python python-pillow quickshell sway && exit 0
+            pacman -Syu --noconfirm git jq python python-pillow quickshell sway sqlite && exit 0
             sleep $((attempt * 10))
           done
           exit 1
@@ -985,7 +985,7 @@ jobs:
         env:
           QMLLINT_BIN: ${{ steps.qmllint.outputs.bin }}
         run: |
-          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./bar/*.qml ./tests/settings-window.qml
+          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./bar/*.qml ./tests/settings-window.qml ./tests/provider-e2e.qml
 
       - name: No hardcoded install path in QML
         run: |

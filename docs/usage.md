@@ -156,7 +156,9 @@ in `~/.zshrc` is not found; see
   **stale since HH:MM:SS** to its tooltip. While an adapter backs off a
   rate-limited or failing endpoint, the card's **Updated** line and the tooltip
   add **Rate limited · next try HH:MM** (or **Endpoint failing**). Failed cards
-  offer a provider-specific retry.
+  offer a provider-specific retry. Retry updates the error count and requests
+  fresh local analytics for that provider. A successful retry clears the
+  global failure state even if other providers still need attention.
 - Expanded cards show the available windows, credits, source, identity, and
   update time. Fields a provider does not report are left out, never invented.
 - A balance, spend or telemetry window with nothing to compare against (no

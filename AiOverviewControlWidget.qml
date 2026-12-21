@@ -1906,6 +1906,20 @@ PluginComponent {
         return "flat";
     }
 
+    function updateProviderErrors() {
+        if (root.successfulProviders.length === 0 && root.errorProviders.length > 0) {
+            root.hasError = true;
+            const firstErr = root.errorProviders[0].error;
+            const firstErrMsg = (firstErr && typeof firstErr === "object") ? firstErr.message : (typeof firstErr === "string" ? firstErr : "");
+            root.errorMessage = firstErrMsg || t("error.fetch_failed", "Failed to fetch usage from providers.");
+        } else {
+            root.hasError = false;
+            root.errorMessage = root.errorProviders.length > 0 ? t("error.providers_need_attention", "{count} provider(s) need attention.", {
+                count: root.errorProviders.length
+            }) : "";
+        }
+    }
+
     function retryProvider(providerId) {
         if (procRetry.running)
             return;
@@ -1914,6 +1928,7 @@ PluginComponent {
         procRetry.environment = adapterEnvironment();
         procRetry.command = ["bash", providerUsageScript, retryingProviderId, copilotUsageScript];
         procRetry.running = true;
+        refreshAnalytics([retryingProviderId]);
     }
 
     function checkNotifications() {
@@ -2221,17 +2236,7 @@ PluginComponent {
                     }
                     root.providers = flattened;
 
-                    if (root.successfulProviders.length === 0 && root.errorProviders.length > 0) {
-                        root.hasError = true;
-                        const firstErr = root.errorProviders[0].error;
-                        const firstErrMsg = (firstErr && typeof firstErr === "object") ? firstErr.message : (typeof firstErr === "string" ? firstErr : "");
-                        root.errorMessage = firstErrMsg || t("error.fetch_failed", "Failed to fetch usage from providers.");
-                    } else {
-                        root.hasError = false;
-                        root.errorMessage = root.errorProviders.length > 0 ? t("error.providers_need_attention", "{count} provider(s) need attention.", {
-                            count: root.errorProviders.length
-                        }) : "";
-                    }
+                    root.updateProviderErrors();
                     const nowMs = Date.now();
                     root.lastUpdated = Qt.formatDateTime(new Date(), "hh:mm:ss");
                     root.lastUpdatedMs = nowMs;
@@ -2334,6 +2339,7 @@ PluginComponent {
                         }
                     }
                     root.providers = next;
+                    root.updateProviderErrors();
                     root.checkNotifications();
                 }
             } catch (error) {
@@ -2359,23 +2365,27 @@ PluginComponent {
         usageCommand = ["bash", providerUsageScript, selectedProviders.join(","), copilotUsageScript];
         procUsage.running = true;
         usageTimeout.restart();
-        if (root.selectedProviders.indexOf("9router") >= 0)
+        refreshAnalytics(selectedProviders);
+    }
+
+    function refreshAnalytics(ids) {
+        if (ids.indexOf("9router") >= 0)
             nineReader.refresh();
-        if (root.selectedProviders.indexOf("pi") >= 0)
+        if (ids.indexOf("pi") >= 0)
             piReader.refresh();
-        if (root.selectedProviders.indexOf("omp") >= 0 || root.selectedProviders.indexOf("oh-my-pi") >= 0)
+        if (ids.indexOf("omp") >= 0 || ids.indexOf("oh-my-pi") >= 0)
             ompReader.refresh();
-        if (["t3code", "t3", "t3-code"].some(id => root.selectedProviders.indexOf(id) >= 0))
+        if (["t3code", "t3", "t3-code"].some(id => ids.indexOf(id) >= 0))
             t3codeReader.refresh();
-        if (["goose", "goose-cli"].some(id => root.selectedProviders.indexOf(id) >= 0))
+        if (["goose", "goose-cli"].some(id => ids.indexOf(id) >= 0))
             gooseReader.refresh();
-        if (["droid", "factory", "factory-droid"].some(id => root.selectedProviders.indexOf(id) >= 0))
+        if (["droid", "factory", "factory-droid"].some(id => ids.indexOf(id) >= 0))
             droidReader.refresh();
-        if (root.selectedProviders.indexOf("codex") >= 0)
+        if (ids.indexOf("codex") >= 0)
             codexReader.refresh();
-        if (root.selectedProviders.indexOf("opencode") >= 0)
+        if (ids.indexOf("opencode") >= 0)
             opencodeReader.refresh();
-        if (root.selectedProviders.indexOf("hermes") >= 0)
+        if (ids.indexOf("hermes") >= 0)
             hermesReader.refresh();
     }
 
