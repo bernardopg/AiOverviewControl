@@ -115,13 +115,15 @@ def continuation_lines(text):
 def checked_path(value):
     # Reports and badge files belong to the checkout or a private test tree.
     import tempfile
-    candidate = Path(os.path.abspath(value))
+    candidate = os.path.normpath(os.path.abspath(value))
     for base in (Path.cwd(), Path(tempfile.gettempdir())):
-        if not candidate.is_relative_to(base):
-            continue
-        path = candidate.resolve()
-        if path.is_relative_to(base):
-            return path
+        if candidate == str(base):
+            return base
+        prefix = str(base) + os.sep
+        if candidate.startswith(prefix):
+            resolved = os.path.realpath(candidate)
+            if resolved.startswith(prefix):
+                return Path(resolved)
     raise SystemExit("Coverage path outside the working or temporary directory")
 
 
@@ -141,12 +143,14 @@ def main():
 
     rows = []
     for path, lines in coverage.items():
-        candidate = root / path
-        if not candidate.is_relative_to(root) or ".." in candidate.parts:
-            parser.error("Invalid coverage source path")
-        source = candidate.resolve()
-        if not source.is_relative_to(root):
-            parser.error("Coverage source outside the checkout")
+        candidate = os.path.normpath(os.path.join(root, path))
+        prefix = str(root) + os.sep
+        if not candidate.startswith(prefix):
+            raise SystemExit("Invalid coverage source path")
+        resolved = os.path.realpath(candidate)
+        if not resolved.startswith(prefix):
+            raise SystemExit("Coverage source outside the checkout")
+        source = Path(resolved)
         if not source.is_file():
             parser.error("Invalid or missing coverage source")
         skip = continuation_lines(source.read_text(errors="replace"))

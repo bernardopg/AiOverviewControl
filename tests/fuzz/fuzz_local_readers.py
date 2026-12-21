@@ -224,13 +224,15 @@ def test_one_input(data):
 
 
 def corpus_path(value):
-    candidate = Path(os.path.abspath(value))
+    candidate = os.path.normpath(os.path.abspath(value))
     for base in (Path.cwd(), Path(tempfile.gettempdir()), Path("/work")):
-        if not candidate.is_relative_to(base):
-            continue
-        path = candidate.resolve()
-        if path.is_relative_to(base):
-            return path
+        if candidate == str(base):
+            return base
+        prefix = str(base) + os.sep
+        if candidate.startswith(prefix):
+            resolved = os.path.realpath(candidate)
+            if resolved.startswith(prefix):
+                return Path(resolved)
     raise SystemExit("Use a corpus directory under the working or temporary directory")
 
 

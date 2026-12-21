@@ -19,16 +19,22 @@ from pathlib import Path
 SOURCES = {"i18n/en.json", "translations/en.json"}
 
 
-def bundles(root):
+def checked_root(value):
     import tempfile
-    candidate = Path(os.path.abspath(root))
+    candidate = os.path.normpath(os.path.abspath(value))
     for base in (Path.cwd(), Path(tempfile.gettempdir()), Path(__file__).resolve().parent.parent):
-        if candidate.is_relative_to(base):
-            root = candidate.resolve()
-            if root.is_relative_to(base):
-                break
-    else:
-        raise SystemExit("Compare exports in the checkout or temporary directory")
+        if candidate == str(base):
+            return base
+        prefix = str(base) + os.sep
+        if candidate.startswith(prefix):
+            resolved = os.path.realpath(candidate)
+            if resolved.startswith(prefix):
+                return Path(resolved)
+    raise SystemExit("Compare exports in the checkout or temporary directory")
+
+
+def bundles(root):
+    root = checked_root(root)
     found = {}
     for folder in ("i18n", "translations"):
         for path in sorted((root / folder).glob("*.json")):
