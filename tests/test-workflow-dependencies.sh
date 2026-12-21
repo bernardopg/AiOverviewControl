@@ -58,6 +58,24 @@ if 'fuzz_provider_responses.py' not in security or 'fuzz_local_readers.py' not i
 for line in Path('tests/fuzz/requirements.txt').read_text().splitlines():
     if re.match(r'^[A-Za-z0-9_.-]+', line) and not re.match(r'^[A-Za-z0-9_.-]+==[^ ]+ \\$', line):
         errors.append(f'tests/fuzz/requirements.txt: {line!r} is not pinned to an exact, hashed version')
+crowdin = Path('.github/workflows/crowdin.yml').read_text()
+for key in ('CROWDIN_CLI_VERSION', 'CROWDIN_CLI_SHA256'):
+    pattern = rf'^  {key}: "([^"]+)"$'
+    if not re.findall(pattern, source, re.M) or re.findall(pattern, source, re.M) != re.findall(pattern, crowdin, re.M):
+        errors.append(f'{key} mismatch between lint and sync')
+if 'CROWDIN_API_TOKEN' in source + release or "github.ref == 'refs/heads/main'" not in crowdin:
+    errors.append('Crowdin credentials belong only in the main sync')
+if 'needs: validate' not in release or 'needs: ci' not in release or 'git rev-parse "refs/tags/$TAG^{commit}"' not in release:
+    errors.append('Release must bind the signed tag to HEAD before CI and publication')
+if not re.search(r'KCOV_SHA256: "[0-9a-f]{64}"', source) or './tests/*.qml' not in source:
+    errors.append('Missing kcov checksum or QML test lint')
+dependabot = Path('.github/dependabot.yml').read_text()
+for ecosystem, directory in [('github-actions','/'), ('pip','/tests/fuzz'), ('docker','/.clusterfuzzlite')]:
+    if f'package-ecosystem: "{ecosystem}"\n    directory: "{directory}"' not in dependabot:
+        errors.append(f'Dependabot missing {ecosystem} in {directory}')
+labeler = Path('.github/workflows/labeler.yml').read_text()
+if 'actions/checkout@' in labeler or re.search(r'^\s*(?:- )?run:', labeler, re.M):
+    errors.append('Labeler must never check out or execute PR code')
 if errors:
     raise SystemExit('\n'.join(errors))
 print('OK: immutable action references, artifact checksums, Crowdin 5 native launcher, '

@@ -34,8 +34,9 @@ find tests -name '*.sh' -print0 | xargs -0 -n 1 bash -n
 shellcheck -S warning tests/*.sh scripts/package-release scripts/render-contributors \
   scripts/check-metadata scripts/check-dco scripts/coverage scripts/qmlls-setup \
   scripts/reload-plugin .githooks/pre-push
-for test in tests/*.sh; do bash "$test"; done
-QT_FORCE_STDERR_LOGGING=1 qmllint *.qml
+for test in tests/test-*.sh; do bash "$test"; done
+AIOC_COVERAGE_MIN=97 AIOC_COVERAGE_BADGE=check scripts/coverage
+QT_FORCE_STDERR_LOGGING=1 qmllint *.qml bar/*.qml detect/*.qml tests/*.qml
 actionlint
 for f in i18n/*.json; do jq -e . "$f" >/dev/null; done
 git diff --check
@@ -109,7 +110,7 @@ gh run list --workflow Release --commit "$MAIN_SHA" --json databaseId,status,con
 
 - Check the release is published, the tag resolves to the verified merge SHA and
   the body matches `scripts/check-changelog --notes --repository OWNER/REPO --tag`.
-- Download all three assets to a fresh directory, verify SHA-256 and inspect their
+- Download all four assets to a fresh directory, verify SHA-256 and inspect their
   archived manifest/version and nonempty changelog. Check that new modules and
   assets are actually present, not just listed in source documentation.
 
@@ -117,8 +118,10 @@ gh run list --workflow Release --commit "$MAIN_SHA" --json databaseId,status,con
 DOWNLOAD="$(mktemp -d)"
 gh release download "v$VERSION" --dir "$DOWNLOAD"
 (cd "$DOWNLOAD" && sha256sum -c "AiOverviewControl-v$VERSION.sha256")
-gh attestation verify "$DOWNLOAD/AiOverviewControl-v$VERSION.zip" --repo OWNER/REPO \
-  --bundle "$DOWNLOAD/AiOverviewControl-v$VERSION.intoto.jsonl"
+for extension in zip tar.gz; do
+  gh attestation verify "$DOWNLOAD/AiOverviewControl-v$VERSION.$extension" --repo OWNER/REPO \
+    --bundle "$DOWNLOAD/AiOverviewControl-v$VERSION.intoto.jsonl"
+done
 gh release view "v$VERSION" --json tagName,isDraft,isPrerelease,body,assets,url
 ```
 

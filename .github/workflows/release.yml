@@ -13,12 +13,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Verify main ancestry, version and signing key
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release ref and version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          export GNUPGHOME
+          GNUPGHOME="$(mktemp -d)"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          VERSION="$(jq --exit-status --raw-output '.version' plugin.json)"
+          if ! printf '%s\n' "$VERSION" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null; then
+            echo "::error::plugin.json version '${VERSION}' is not semver (expected X.Y.Z)" >&2
+            exit 1
+          fi
+          if [ "$TAG" != "v${VERSION}" ]; then
+            echo "::error::Tag ${TAG} does not match plugin.json version v${VERSION}" >&2
+            exit 1
+          fi
+          RELEASE_COMMIT="$(git rev-parse HEAD)"
+          if ! git merge-base --is-ancestor "$RELEASE_COMMIT" "origin/main"; then
+            echo "::error::Release tag ${TAG} is not on the main branch" >&2
+            exit 1
+          fi
+          # Only a tag signed by a maintainer key listed on main is released;
+          # the key list comes from main, not from the tagged commit.
+          git show origin/main:.github/release-signing-keys.asc | gpg --batch --quiet --import
+          # checkout can leave a lightweight ref; refetch the annotated tag object.
+          git fetch --quiet --force origin "+refs/tags/${TAG}:refs/tags/${TAG}"
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$RELEASE_COMMIT"
+          if ! git verify-tag "$TAG"; then
+            echo "::error::Release tag ${TAG} is not signed by a key in .github/release-signing-keys.asc (create it with git tag -s)" >&2
+            exit 1
+          fi
+          test -s "docs/releases/$VERSION.md"
+
   ci:
     name: Full CI gate
+    needs: validate
     uses: ./.github/workflows/ci.yml
-    # Pass only what CI reads; never forward every repository secret.
-    secrets:
-      CROWDIN_API_TOKEN: ${{ secrets.CROWDIN_API_TOKEN }}
 
   package_and_release:
     name: Package and release
@@ -33,35 +74,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Validate release ref and version
+      - name: Resolve artifact names
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          VERSION="$(jq --exit-status --raw-output '.version' plugin.json)"
-          if ! printf '%s\n' "$VERSION" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null; then
-            echo "::error::plugin.json version '${VERSION}' is not semver (expected X.Y.Z)" >&2
-            exit 1
-          fi
-          if [ "$TAG" != "v${VERSION}" ]; then
-            echo "::error::Tag ${TAG} does not match plugin.json version v${VERSION}" >&2
-            exit 1
-          fi
-          RELEASE_COMMIT="$(git rev-list --max-count=1 "$TAG")"
-          if ! git merge-base --is-ancestor "$RELEASE_COMMIT" "origin/main"; then
-            echo "::error::Release tag ${TAG} is not on the main branch" >&2
-            exit 1
-          fi
-          # Only a tag signed by a maintainer key listed on main is released;
-          # the key list comes from main, not from the tagged commit.
-          git show origin/main:.github/release-signing-keys.asc | gpg --batch --quiet --import
-          # checkout can leave a lightweight ref; refetch the annotated tag object.
-          git fetch --quiet --force origin "+refs/tags/${TAG}:refs/tags/${TAG}"
-          if ! git verify-tag "$TAG"; then
-            echo "::error::Release tag ${TAG} is not signed by a key in .github/release-signing-keys.asc (create it with git tag -s)" >&2
-            exit 1
-          fi
+          TAG="$GITHUB_REF_NAME"
+          VERSION="${TAG#v}"
           {
             echo "TAG=${TAG}"
             echo "VERSION=${VERSION}"
@@ -71,6 +90,7 @@ jobs:
       - name: Build and validate release artifacts
         run: |
           scripts/package-release "$TAG"
+          (cd dist && sha256sum --check --strict "${DIST_NAME}.sha256")
           {
             echo "## Release artifacts"
             echo ""
@@ -115,10 +135,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$(git rev-parse HEAD)"
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "$TAG" \
+            --title "AiOverviewControl $TAG" \
             --notes-file dist/RELEASE_NOTES.md \
             "dist/${DIST_NAME}.zip" \
             "dist/${DIST_NAME}.tar.gz" \

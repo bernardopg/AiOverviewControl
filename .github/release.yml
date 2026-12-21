@@ -1,5 +1,4 @@
-# Groups the auto-generated release notes (generate_release_notes: true in
-# release.yml) into sections by label. First matching category wins.
+# Optional generated notes. The release workflow publishes CHANGELOG.md.
 changelog:
   exclude:
     labels:

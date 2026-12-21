@@ -6,7 +6,7 @@
 
 "area:i18n":
   - changed-files:
-      - any-glob-to-any-file: "i18n/**"
+      - any-glob-to-any-file: ["i18n/**", "translations/**"]
 
 "area:assets":
   - changed-files:
@@ -14,7 +14,7 @@
 
 "area:qml":
   - changed-files:
-      - any-glob-to-any-file: "**/*.qml"
+      - any-glob-to-any-file: ["**/*.qml", "**/*.js", "qmldir"]
 
 "area:ci":
   - changed-files:
@@ -24,7 +24,10 @@
           - ".github/dependabot.yml"
           - ".github/labeler.yml"
           - ".github/release.yml"
-          - "scripts/package-release"
+          - "scripts/**"
+          - ".clusterfuzzlite/**"
+          - ".github/repository-rules/**"
+          - ".githooks/**"
           - "tests/**"
 
 "documentation":

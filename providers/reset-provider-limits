@@ -122,7 +122,7 @@ reset_codex() {
       '{"method":"initialized","params":{}}' \
       "$(jq -cn --arg k "$key" '{method:"account/rateLimitResetCredit/consume", id:3, params:{idempotencyKey:$k}}')"
     for _ in $(seq 1 150); do
-      jq -c 'select(.id == 3)' "$out" 2>/dev/null | grep -q . && break
+      jq -c 'select(.id == 3)' "$out" 2>/dev/null | grep . >/dev/null && break
       sleep 0.2
     done
   } | timeout 40 codex app-server >"$out" 2>/dev/null || true

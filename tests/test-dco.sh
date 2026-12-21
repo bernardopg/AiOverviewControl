@@ -20,7 +20,7 @@ commit Base base@example.invalid -m baseline
 BASE="$(git -C "$TMP" rev-parse HEAD)"
 
 if check >/dev/null 2>&1; then echo "FAIL: accepted a call without BASE" >&2; exit 1; fi
-check "$BASE" | grep -q '0 commit' || { echo "FAIL: empty range not accepted" >&2; exit 1; }
+check "$BASE" | grep '0 commit' >/dev/null || { echo "FAIL: empty range not accepted" >&2; exit 1; }
 
 commit Ada ada@example.invalid -s -m 'feat: signed'
 check "$BASE" >/dev/null
@@ -44,7 +44,7 @@ git -C "$TMP" switch -q -c topic "$BASE"
 commit Bo bo@example.invalid -s -m 'docs: topic'
 git -C "$TMP" switch -q main
 author Merger merger@example.invalid merge -q --no-ff --no-edit topic
-check "$BASE" | grep -q '3 commit' || { echo "FAIL: merge commit not skipped" >&2; exit 1; }
+check "$BASE" | grep '3 commit' >/dev/null || { echo "FAIL: merge commit not skipped" >&2; exit 1; }
 check "$BASE" HEAD >/dev/null
 
 echo "DCO tests OK"

@@ -185,7 +185,7 @@ write_auth "$EXPIRED_HOME/.grok/auth.json" "expired_token" "2020-01-01T00:00:00Z
 out="$(run env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
   HOME="$EXPIRED_HOME" GROK_HOME="$EXPIRED_HOME/.grok")"
 [ "$(jq -r '.[0].error.kind' <<<"$out")" = "provider" ] || fail "expired kind"
-echo "$(jq -r '.[0].error.message' <<<"$out")" | grep -q 'expired' || fail "expired message"
+echo "$(jq -r '.[0].error.message' <<<"$out")" | grep 'expired' >/dev/null || fail "expired message"
 
 # 7. An expired OIDC access token is renewed through the official CLI. The
 # health helper treats the session as ready because both a refresh token and
@@ -246,7 +246,7 @@ out="$(run env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
 out="$(run env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
   HOME="$CLI_HOME" GROK_HOME="$CLI_HOME/.grok" XAI_BILLING_MODE=down)"
 [ ! -s "$GROK_LOG" ] || fail "server failure invoked grok refresh"
-echo "$(jq -r '.[0].error.message' <<<"$out")" | grep -q 'HTTP 500' || fail "server failure detail: $out"
+echo "$(jq -r '.[0].error.message' <<<"$out")" | grep 'HTTP 500' >/dev/null || fail "server failure detail: $out"
 
 # 11. A failed automatic renewal explains the recovery action without leaking
 # the refresh token or the CLI's output.
@@ -255,8 +255,8 @@ write_auth "$FAILED_REFRESH_HOME/.grok/auth.json" "expired_token" "2020-01-01T00
 : > "$GROK_LOG"
 out="$(run env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
   HOME="$FAILED_REFRESH_HOME" GROK_HOME="$FAILED_REFRESH_HOME/.grok" GROK_REFRESH_MODE=fail)"
-echo "$(jq -r '.[0].error.message' <<<"$out")" | grep -q 'automatic renewal failed' || fail "refresh failure detail: $out"
-echo "$out" | grep -q 'secret_refresh_value' && fail "refresh token leaked"
+echo "$(jq -r '.[0].error.message' <<<"$out")" | grep 'automatic renewal failed' >/dev/null || fail "refresh failure detail: $out"
+echo "$out" | grep 'secret_refresh_value' >/dev/null && fail "refresh token leaked"
 
 # 11b. A login the server rejects before its recorded expiry, whose renewal
 #      then fails, says the renewal failed rather than only "rejected".
@@ -288,7 +288,7 @@ write_auth "$NO_GROK_HOME/.grok/auth.json" "expired_token" "2020-01-01T00:00:00Z
 out="$(XAI_TEST_PATH="$NO_GROK_BIN:/usr/bin:/bin" run \
   env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
   HOME="$NO_GROK_HOME" GROK_HOME="$NO_GROK_HOME/.grok")"
-echo "$(jq -r '.[0].error.message' <<<"$out")" | grep -q 'CLI was not found' || fail "missing CLI detail: $out"
+echo "$(jq -r '.[0].error.message' <<<"$out")" | grep 'CLI was not found' >/dev/null || fail "missing CLI detail: $out"
 health="$(PATH="$NO_GROK_BIN:/usr/bin:/bin" \
   env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
   HOME="$NO_GROK_HOME" GROK_HOME="$NO_GROK_HOME/.grok" \
@@ -299,7 +299,7 @@ health="$(PATH="$NO_GROK_BIN:/usr/bin:/bin" \
 out="$(run env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
   HOME="$EMPTY_HOME" GROK_HOME="$EMPTY_HOME/.grok")"
 [ "$(jq -r '.[0].error.kind' <<<"$out")" = "provider" ] || fail "no-key kind"
-echo "$(jq -r '.[0].error.message' <<<"$out")" | grep -q 'grok login' || fail "no-key mentions grok login"
+echo "$(jq -r '.[0].error.message' <<<"$out")" | grep 'grok login' >/dev/null || fail "no-key mentions grok login"
 health="$(env -u XAI_API_KEY -u XAI_MANAGEMENT_KEY -u XAI_MANAGEMENT_API_KEY \
   HOME="$EMPTY_HOME" GROK_HOME="$EMPTY_HOME/.grok" \
   "$ROOT/providers/get-provider-health" xai 2>/dev/null)"
@@ -342,7 +342,7 @@ for _ in 1 2; do
     HOME="$COOLDOWN_HOME" GROK_HOME="$COOLDOWN_HOME/.grok" GROK_REFRESH_MODE=fail)"
 done
 [ "$(wc -l < "$GROK_LOG")" -eq 1 ] || fail "refresh cooldown spawned grok twice"
-echo "$(jq -r '.[0].error.message' <<<"$out")" | grep -q 'expired' || fail "cooldown still reports expiry: $out"
+echo "$(jq -r '.[0].error.message' <<<"$out")" | grep 'expired' >/dev/null || fail "cooldown still reports expiry: $out"
 
 # 18. The cooldown is a delay, not a permanent stop: once it lapses the next
 # poll renews and recovers without user action.

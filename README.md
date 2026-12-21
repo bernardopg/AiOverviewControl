@@ -195,18 +195,16 @@ The full list, data sources, and credentials are in [Providers](./docs/providers
 
 ## 📚 Documentation
 
-New in 2.5: OpenRouter can headline its **key limit**, **key balance** or
-**account credits**, the new **Ori** provider tracks OpenRouter's coding agent,
-and balances, spend and agent telemetry read as plain amounts instead of a
-green `0%` — see the [2.5.0 notes](./docs/releases/2.5.0.md). 🔍 **Detect
-providers**, pace on every quota bar and the Claude Code status line bridge
-came in [2.4.0](./docs/releases/2.4.0.md). The Grok Bot provider, API keys from
-the desktop keyring and the settings page with a live preview came in
-[2.3.0](./docs/releases/2.3.0.md). Spend providers and Gemini CLI quota
-arrived in [2.2.0](./docs/releases/2.2.0.md), and since
-[2.2.1](./docs/releases/2.2.1.md) the bar can show several quota windows of
-one provider at once (`Claude 5h 45% / 7d 80%`). Credits,
-limit resets and the Dashboard card came in [2.1.0](./docs/releases/2.1.0.md).
+[Version 2.11.0](./docs/releases/2.11.0.md) adds a reset countdown or progress
+line to the bar. Search settings to find **Reset time**. Under **Dashboard**,
+choose how many providers to show and the tone of the
+[AI quotas card](./docs/usage.md#the-dashboard-card). The Dux Shell overview
+editor shares these options and controls the card size.
+
+See the [changelog](./CHANGELOG.md) for previous releases. Coverage on the
+badge measures [shell statements](./docs/development-gates.md#statement-coverage).
+The native suite separately exercises the widget, settings and overview card.
+
 Coming from DMS 1.6? Read the [2.0.0 upgrade guide](./docs/releases/2.0.0.md).
 See [cost currency and privacy](./docs/currency.md), [runtime module boundaries](./docs/refactoring.md),
 and [protected PR/release rules](./docs/repository-rules.md).

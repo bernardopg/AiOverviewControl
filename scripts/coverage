@@ -8,7 +8,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${1:-$ROOT/coverage}"
 MIN="${AIOC_COVERAGE_MIN:-0}"
 command -v kcov >/dev/null || { echo "kcov is required" >&2; exit 2; }
-rm -rf "$OUT"
+# Never erase an arbitrary directory passed as a report destination.
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd -P)"
+if [[ -n "$(ls -A "$OUT")" && ! -f "$OUT/.aioc-coverage" &&
+      ! -f "$OUT/merged/kcov-merged/codecov.json" ]]; then
+    echo "Refusing to clean a non-coverage directory: $OUT" >&2
+    exit 2
+fi
+touch "$OUT/.aioc-coverage"
+rm -rf -- "$OUT/runs" "$OUT/merged" "$OUT/failed" "$OUT/files.tsv"
 mkdir -p "$OUT/runs"
 cd "$ROOT"
 
@@ -47,5 +56,5 @@ case "${AIOC_COVERAGE_BADGE:-}" in
     write) badge=(--badge-write "$ROOT/docs/badges.json") ;;
 esac
 "$ROOT/scripts/coverage-report" "$OUT/merged/kcov-merged/codecov.json" "$ROOT" \
-    --min "$MIN" --files "$OUT/files.tsv" "${badge[@]}"
+    --require-shell --min "$MIN" --files "$OUT/files.tsv" "${badge[@]}"
 echo "Per file: $OUT/files.tsv"

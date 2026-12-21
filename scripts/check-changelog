@@ -95,7 +95,13 @@ def main():
                 raise InvalidChangelog("Repository must be owner/repo")
             tag = args.tag or f"v{version}"
             prefix = f"https://github.com/{args.repository}/blob/{tag}/"
-            body = re.sub(r"\]\((?:\./)?(?![a-zA-Z][\w+.-]*:|#|/)([^\s)]+)\)", lambda m: "](" + prefix + m[1] + ")", body)
+            def expand_link(match):
+                target = match[1].removeprefix("./")
+                if target.startswith(("#", "/")) or re.match(r"[a-zA-Z][\w+.-]*:", target):
+                    return match[0]
+                return "](" + prefix + target + ")"
+
+            body = re.sub(r"\]\(([^\s)]+)\)", expand_link, body)
         print(body)
     else:
         print(f"Changelog OK: {version}" + ("; new PR notes validated" if args.base else ""))

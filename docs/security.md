@@ -141,11 +141,11 @@ expectations. To report a vulnerability, follow
 ### Evidence
 
 - Static analysis on every PR and push to `main`: CodeQL (actions,
-  JavaScript/TypeScript, Python), shellcheck, qmllint, actionlint, zizmor.
+  JavaScript/TypeScript, Python, extended queries with local and remote sources), shellcheck, qmllint, actionlint, zizmor.
 - Secret scanning: GitHub push protection, gitleaks and TruffleHog over the full
   history ([security.yml](../.github/workflows/security.yml)).
 - Fixture-backed tests for every provider adapter, the dispatcher, caches,
-  notifications and the full widget under headless sway, with 80%+ statement
+  notifications and the full widget under headless sway, with a 97% minimum for statement
   coverage of the shell code enforced in CI
   ([ci.yml](../.github/workflows/ci.yml)).
 - Weekly [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/bernardopg/AiOverviewControl)

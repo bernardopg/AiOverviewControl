@@ -26,6 +26,7 @@ import argparse
 import json
 import re
 import sys
+import os
 from pathlib import Path
 
 HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
@@ -111,24 +112,47 @@ def continuation_lines(text):
     return skip
 
 
+def checked_path(value):
+    # Reports and badge files belong to the checkout or a private test tree.
+    import tempfile
+    candidate = os.path.normpath(os.path.abspath(value))
+    for base in (Path.cwd(), Path(tempfile.gettempdir())):
+        if candidate == str(base):
+            return base
+        prefix = str(base) + os.sep
+        if candidate.startswith(prefix):
+            resolved = os.path.realpath(candidate)
+            if resolved.startswith(prefix):
+                return Path(resolved)
+    raise SystemExit("Coverage path outside the working or temporary directory")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("codecov")
     parser.add_argument("root")
     parser.add_argument("--min", type=float, default=0.0)
+    parser.add_argument("--require-shell", action="store_true", help="require the complete adapter and shell script inventory")
     parser.add_argument("--files", help="write per-file coverage as TSV")
     badge = parser.add_mutually_exclusive_group()
     badge.add_argument("--badge-check", metavar="JSON", help="fail unless JSON's coverage matches")
     badge.add_argument("--badge-write", metavar="JSON", help="store the coverage in JSON")
     args = parser.parse_args()
-    root = Path(args.root).resolve()
-    coverage = json.loads(Path(args.codecov).read_text())["coverage"]
+    root = checked_path(args.root)
+    coverage = json.loads(checked_path(args.codecov).read_text())["coverage"]
 
     rows = []
     for path, lines in coverage.items():
-        source = Path(path)
+        candidate = os.path.normpath(os.path.join(root, path))
+        prefix = str(root) + os.sep
+        if not candidate.startswith(prefix):
+            raise SystemExit("Invalid coverage source path")
+        resolved = os.path.realpath(candidate)
+        if not resolved.startswith(prefix):
+            raise SystemExit("Coverage source outside the checkout")
+        source = Path(resolved)
         if not source.is_file():
-            continue
+            parser.error("Invalid or missing coverage source")
         skip = continuation_lines(source.read_text(errors="replace"))
         counted = {int(n): hits for n, hits in lines.items() if int(n) not in skip}
         if not counted:
@@ -142,12 +166,22 @@ def main():
                 covered += 1
         rows.append((covered, len(counted), str(source.resolve().relative_to(root))))
 
+    if not rows:
+        parser.error("Empty coverage report")
+    if args.require_shell:
+        expected = {f.relative_to(root).as_posix() for f in (root / "providers").rglob("*") if f.is_file()}
+        expected.update(f.relative_to(root).as_posix() for f in (root / "scripts").iterdir()
+                        if f.is_file() and f.name != "coverage" and b"bash" in f.read_bytes().split(b"\n", 1)[0])
+        measured = [name for _, _, name in rows]
+        if not expected or expected != set(measured) or len(measured) != len(expected):
+            parser.error(f"Coverage inventory mismatch: {sorted(expected.symmetric_difference(measured))}")
+
     covered = sum(row[0] for row in rows)
     total = sum(row[1] for row in rows)
     percent = 100.0 * covered / total if total else 0.0
     if args.files:
         rows.sort(key=lambda row: (row[0] / row[1], row[2]))
-        with open(args.files, "w") as out:
+        with checked_path(args.files).open("w") as out:
             for hit, count, name in rows:
                 out.write(f"{100.0 * hit / count:.2f}%\t{hit}/{count}\t{name}\n")
     print(f"Statement coverage: {percent:.2f}% ({covered}/{total} statements in {len(rows)} files)")
@@ -156,13 +190,13 @@ def main():
         return 1
     badge_value = int(percent)
     if args.badge_write:
-        path = Path(args.badge_write)
+        path = checked_path(args.badge_write)
         data = json.loads(path.read_text()) if path.exists() else {}
         data["coverage"] = badge_value
         path.write_text(json.dumps(data, indent=2) + "\n")
         print(f"Badge coverage set to {badge_value}% in {path}")
     if args.badge_check:
-        path = Path(args.badge_check)
+        path = checked_path(args.badge_check)
         stored = json.loads(path.read_text()).get("coverage") if path.exists() else None
         if stored != badge_value:
             print(f"{path} says coverage {stored}, measured {badge_value}: set \"coverage\": {badge_value}"

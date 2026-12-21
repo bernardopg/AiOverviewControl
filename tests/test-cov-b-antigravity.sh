@@ -202,7 +202,7 @@ jq -e '.[0].error == null and .[0].accounts[0].loginMethod == "Antigravity app (
 grep -q 'x-codeium-csrf-token: hub-secret' "$AG_CFG_LOG" || fail "descriptor CSRF token did not reach the request"
 grep -q 'stale-secret' "$AG_CFG_LOG" && fail "a descriptor whose daemon is gone was used"
 grep -q 'idle-secret' "$AG_CFG_LOG" && fail "a daemon without loopback listeners was contacted"
-grep -m1 '127.0.0.1' "$AG_ARGV_LOG" | grep -q ':44123/' || fail "descriptor httpsPort was not tried first"
+grep -m1 '127.0.0.1' "$AG_ARGV_LOG" | grep ':44123/' >/dev/null || fail "descriptor httpsPort was not tried first"
 grep -q 'hub-secret' "$AG_ARGV_LOG" && fail "descriptor CSRF token reached a command line"
 grep -q 'hub-secret' <<<"$out" && fail "descriptor CSRF token leaked into output"
 # Two servers signed in to one account (the app and the `agy` CLI hub) are

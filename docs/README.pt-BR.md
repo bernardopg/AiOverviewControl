@@ -194,18 +194,16 @@ A lista completa, as fontes de dados e as credenciais estão em [Provedores](./p
 
 ## 📚 Documentação
 
-Novo na 2.5: o OpenRouter pode destacar o **limite da key**, o **saldo da
-key** ou os **créditos da conta**, o novo provedor **Ori** acompanha o agente
-de código do OpenRouter, e saldos, gastos e telemetria de agentes aparecem como
-valores simples em vez de um `0%` verde — veja as
-[notas da 2.5.0](./releases/2.5.0.md) (em inglês). 🔍 **Detectar provedores**,
-o ritmo em cada barra de cota e a ponte com a status line do Claude Code
-chegaram na [2.4.0](./releases/2.4.0.md). O provedor Grok Bot, chaves de API no chaveiro do desktop e a
-página de configurações com prévia ao vivo chegaram na [2.3.0](./releases/2.3.0.md). Provedores de gastos e a
-cota do Gemini CLI chegaram na [2.2.0](./releases/2.2.0.md), e desde a
-[2.2.1](./releases/2.2.1.md) (em inglês) a barra mostra várias janelas de cota
-de um provedor ao mesmo tempo (`Claude 5h 45% / 7d 80%`). Créditos,
-resets de limite e o card do Dashboard chegaram na [2.1.0](./releases/2.1.0.md).
+A [versão 2.11.0](./releases/2.11.0.md) permite mostrar na barra uma contagem
+regressiva ou uma linha de progresso até a renovação da cota. Use a busca nas
+configurações para encontrar a opção. Na seção do painel, ajuste a quantidade
+de provedores e o tom do [cartão de cotas de IA](./usage.md#the-dashboard-card).
+O editor da visão geral do Dux Shell compartilha essas opções e controla o tamanho do cartão.
+
+Consulte o [histórico de versões](../CHANGELOG.md). O indicador de cobertura
+mede [instruções shell](./development-gates.md#statement-coverage). A suíte
+nativa testa separadamente o widget, as configurações e o cartão.
+
 Vindo do DMS 1.6? Leia o [guia de atualização 2.0.0](./releases/2.0.0.md) (em inglês).
 Veja também [conversão de custos e privacidade](./currency.md), [módulos de runtime](./refactoring.md)
 e [regras de PR e publicação](./repository-rules.md).

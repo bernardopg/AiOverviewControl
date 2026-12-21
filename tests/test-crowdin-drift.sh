@@ -12,7 +12,7 @@ drift() { "$ROOT/scripts/crowdin-drift" "$@"; }
 export_copy() { # a pristine "Crowdin export" of the repository
   rm -rf "$TMP/export"
   mkdir -p "$TMP/export"
-  cp -r "$ROOT/i18n" "$ROOT/translations" "$TMP/export/"
+  cp -R "$ROOT/i18n" "$ROOT/translations" "$TMP/export/"
 }
 
 # 1. An export identical to the repository passes.
@@ -49,7 +49,7 @@ grep -qx 'i18n/fr_FR.json: exported by Crowdin but not in the repository' <<<"$o
 # 6. A reference other than the repository (the previous commit, in the sync
 #    workflow) is compared instead of the working tree.
 export_copy
-cp -r "$TMP/export" "$TMP/reference"
+cp -R "$TMP/export" "$TMP/reference"
 jq '.["settings.health.ready"] = "Listo!"' "$ROOT/i18n/es_ES.json" > "$TMP/reference/i18n/es_ES.json"
 cp "$TMP/reference/i18n/es_ES.json" "$TMP/export/i18n/es_ES.json"
 drift "$TMP/export" "$TMP/reference" >/dev/null || fail "explicit reference root ignored"

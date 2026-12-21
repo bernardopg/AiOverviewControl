@@ -24,10 +24,10 @@ concurrency:
 env:
   GITLEAKS_VERSION: "8.30.1"
   GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
-  TRUFFLEHOG_VERSION: "3.99.2"
-  TRUFFLEHOG_SHA256: "3c7b0d1dc4278294269bfdd7594bca8bb28c78da0a4a06ad202ded37b48deca4"
-  ZIZMOR_VERSION: "1.30.1"
-  ZIZMOR_SHA256: "e65324f4430c2717591937edcec90ccbefaf14c174f8ec9415e03ca875b46e1a"
+  TRUFFLEHOG_VERSION: "3.100.1"
+  TRUFFLEHOG_SHA256: "b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69"
+  ZIZMOR_VERSION: "1.33.1"
+  ZIZMOR_SHA256: "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
 
 jobs:
   secrets:
@@ -68,7 +68,7 @@ jobs:
   fuzz:
     name: Fuzz provider responses
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,25 +79,25 @@ jobs:
           python3 -m venv /tmp/fuzz-venv
           /tmp/fuzz-venv/bin/pip install --quiet --no-deps --require-hashes -r tests/fuzz/requirements.txt
 
-      - name: Fuzz provider adapters
+      - name: Exercise both harnesses in parallel
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          # Short on every change, longer on the weekly run.
           seconds=120
-          if [ "$EVENT_NAME" = "schedule" ]; then seconds=900; fi
-          /tmp/fuzz-venv/bin/python tests/fuzz/fuzz_provider_responses.py \
-            -max_total_time="$seconds" -timeout=60
-
-      - name: Fuzz local readers
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          # Transcripts, session logs, SQLite rows and CLI auth files.
-          seconds=120
-          if [ "$EVENT_NAME" = "schedule" ]; then seconds=900; fi
-          /tmp/fuzz-venv/bin/python tests/fuzz/fuzz_local_readers.py \
-            -max_total_time="$seconds" -timeout=60
+          if [ "$EVENT_NAME" = schedule ]; then seconds=900; fi
+          /tmp/fuzz-venv/bin/python tests/fuzz/fuzz_provider_responses.py -max_total_time="$seconds" -timeout=60 > /tmp/providers.log 2>&1 &
+          providers=$!
+          /tmp/fuzz-venv/bin/python tests/fuzz/fuzz_local_readers.py -max_total_time="$seconds" -timeout=60 > /tmp/local.log 2>&1 &
+          readers=$!
+          status=0
+          wait "$providers" || status=1
+          wait "$readers" || status=1
+          for log in /tmp/providers.log /tmp/local.log; do
+            echo "::group::${log##*/}"
+            tail -n 100 "$log"
+            echo "::endgroup::"
+          done
+          exit "$status"
 
   workflows:
     name: Workflow security audit

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.11.0 - 2026-12-21
+
+[Release guide](docs/releases/2.11.0.md) · [Settings](docs/configuration.md) · [Installation](docs/installation.md)
+
 ### Added
 
 - **Settings → Dashboard** now shares the AI quotas card's provider count and tone with the Dux Shell overview editor.
@@ -30,7 +34,9 @@
 
 - Exercise the settings window with pointer and keyboard events, verify every preference across a process restart, check eight rendered states and report animation timings separately from shell statement coverage.
 
-- Updated github/codeql-action/upload-sarif to 4.39.6 for the Scorecard workflow.
+- Exercise all eight Dux overview card sizes, option synchronization, persistence and recovery from a malformed snapshot.
+- Validate signed release tags before running the full CI suite. Keep Crowdin credentials in the main-branch sync, update English-only changes and verify translation uploads.
+- Expand Dependabot to the fuzz environment, refresh verified tool pins and run both fuzz harnesses in parallel. Reject incomplete shell coverage reports and guard local file paths in test utilities.
 
 
 ## 2.10.0 - 2026-12-14
