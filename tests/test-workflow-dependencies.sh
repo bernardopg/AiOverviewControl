@@ -122,3 +122,18 @@ if "$gate" "$base" >/dev/null 2>&1; then
     exit 1
 fi
 "$gate" "$(git rev-parse HEAD)"
+
+# Editing build instructions without changing the pin needs no registry data.
+pinned=$(git rev-parse HEAD)
+printf 'RUN true\n' >> "$file"
+commit_fixture
+"$gate" "$pinned"
+
+# A mutable tag must fail even with an otherwise eligible registry entry.
+printf 'FROM gcr.io/oss-fuzz-base/base-builder-python:latest\n' > "$file"
+commit_fixture
+if "$gate" "$pinned" >output 2>&1; then
+    echo 'Accepted mutable builder tag' >&2
+    exit 1
+fi
+grep -Fq 'Expected one digest-pinned OSS-Fuzz Python builder' output
