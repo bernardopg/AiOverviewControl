@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Validate release link paths component by component and enforce the seven-day OSS-Fuzz image quarantine using registry upload times.
+
 ## 2.11.0 - 2026-12-21
 
 [Release guide](docs/releases/2.11.0.md) · [Settings](docs/configuration.md) · [Installation](docs/installation.md)

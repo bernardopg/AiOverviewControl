@@ -81,3 +81,44 @@ if errors:
 print('OK: immutable action references, artifact checksums, Crowdin 5 native launcher, '
       'secret/workflow scans, scoped secrets, signed tags, hashed fuzz dependencies and release provenance')
 PY
+
+# Exercise the real age gate with a local repository and offline registry.
+gate="$PWD/scripts/check-builder-age"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+git init -q
+mkdir .clusterfuzzlite
+file=.clusterfuzzlite/Dockerfile
+printf 'FROM old\n' > "$file"
+git add "$file"
+commit_fixture() {
+    git -c user.name=Test -c user.email=test@example.invalid commit -qam fixture
+}
+commit_fixture
+base=$(git rev-parse HEAD)
+digest=sha256:$(printf '%064d' 1)
+printf 'FROM gcr.io/oss-fuzz-base/base-builder-python@%s\n' "$digest" > "$file"
+commit_fixture
+cat > curl <<'STUB'
+#!/bin/sh
+printf '%s\n' "$REGISTRY"
+STUB
+chmod +x curl
+export PATH="$tmp:$PATH"
+export REGISTRY
+for age in 6 8; do
+    REGISTRY=$(jq -nc --arg key "$digest" --argjson days "$age" \
+        '{manifest:{($key):{timeUploadedMs:((now-$days*86400)*1000|floor|tostring)}}}')
+    if "$gate" "$base" >/dev/null 2>&1; then
+        [[ $age == 8 ]]
+    else
+        [[ $age == 6 ]]
+    fi
+done
+REGISTRY='{}'
+if "$gate" "$base" >/dev/null 2>&1; then
+    echo 'Accepted missing registry data' >&2
+    exit 1
+fi
+"$gate" "$(git rev-parse HEAD)"

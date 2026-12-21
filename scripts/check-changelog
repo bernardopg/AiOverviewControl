@@ -91,7 +91,11 @@ def main():
                 raise InvalidChangelog("PR needs a new substantive Unreleased change bullet (not just a heading/comment/reorder)")
     if args.notes:
         if args.repository:
-            if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository):
+            parts = args.repository.split("/", 2)
+            if len(parts) != 2 or any(
+                part in ("", ".", "..") or not all(c.isalnum() or c in "_.-" for c in part)
+                for part in parts
+            ):
                 raise InvalidChangelog("Repository must be owner/repo")
             tag = args.tag or f"v{version}"
             prefix = f"https://github.com/{args.repository}/blob/{tag}/"
