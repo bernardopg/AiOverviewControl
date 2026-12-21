@@ -477,13 +477,15 @@ PopoutComponent {
                                     // parentPopout is injected by PluginPopout's Loader.
                                     running: popout.animate
                                     loops: Animation.Infinite
-                                    NumberAnimation {
+                                    XAnimator {
+                                        target: heroGlow
                                         from: -heroGlow.width * 0.3
                                         to: heroCard.width - heroGlow.width * 0.7
                                         duration: 14000
                                         easing.type: Easing.InOutSine
                                     }
-                                    NumberAnimation {
+                                    XAnimator {
+                                        target: heroGlow
                                         from: heroCard.width - heroGlow.width * 0.7
                                         to: -heroGlow.width * 0.3
                                         duration: 14000
@@ -2099,7 +2101,7 @@ PopoutComponent {
             duration: SettingsData.reduceMotion ? 0 : 700
             easing.type: Easing.OutCubic
         }
-        onRevealChanged: sparkCanvas.requestPaint()
+        onRevealChanged: if (reveal >= 1) sparkCanvas.requestPaint()
 
         onPointsChanged: sparkCanvas.requestPaint()
         onLineColorChanged: sparkCanvas.requestPaint()
@@ -2107,91 +2109,94 @@ PopoutComponent {
         onWidthChanged: sparkCanvas.requestPaint()
         onHeightChanged: sparkCanvas.requestPaint()
 
-        Canvas {
-            id: sparkCanvas
-            anchors.fill: parent
+        // Reveal a fixed-size texture with a scene graph clip. Repaint only
+        // for data, hover, geometry or the final point marker.
+        Item {
+            width: spark.width * spark.reveal
+            height: spark.height
+            clip: spark.reveal < 1
+            Canvas {
+                id: sparkCanvas
+                objectName: spark.objectName + "-canvas"
+                width: spark.width
+                height: spark.height
 
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const pts = spark.points || [];
-                if (pts.length < 2 || width <= 4 || height <= 4)
-                    return;
-                const pad = spark.pad;
-                const w = width - pad * 2;
-                const h = height - pad * 2;
-                let max = 10;
-                for (let i = 0; i < pts.length; i++)
-                    max = Math.max(max, spark.pointPercent(i));
-                const stepX = w / (pts.length - 1);
-                const yFor = v => pad + h - (Math.max(0, Math.min(max, v)) / max) * h;
-                const c = spark.lineColor;
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const pts = spark.points || [];
+                    if (pts.length < 2 || width <= 4 || height <= 4)
+                        return;
+                    const pad = spark.pad;
+                    const w = width - pad * 2;
+                    const h = height - pad * 2;
+                    let max = 10;
+                    for (let i = 0; i < pts.length; i++)
+                        max = Math.max(max, spark.pointPercent(i));
+                    const stepX = w / (pts.length - 1);
+                    const yFor = v => pad + h - (Math.max(0, Math.min(max, v)) / max) * h;
+                    const c = spark.lineColor;
 
-                // Faint mid and base guides give the line a scale.
-                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.12);
-                ctx.lineWidth = 1;
-                ctx.setLineDash([3, 4]);
-                ctx.beginPath();
-                ctx.moveTo(pad, pad + h / 2 + 0.5);
-                ctx.lineTo(pad + w, pad + h / 2 + 0.5);
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.beginPath();
-                ctx.moveTo(pad, pad + h + 0.5);
-                ctx.lineTo(pad + w, pad + h + 0.5);
-                ctx.stroke();
-
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(0, 0, width * spark.reveal, height);
-                ctx.clip();
-
-                ctx.beginPath();
-                ctx.moveTo(pad, yFor(spark.pointPercent(0)));
-                for (let i = 1; i < pts.length; i++)
-                    ctx.lineTo(pad + i * stepX, yFor(spark.pointPercent(i)));
-                const line = String(spark.lineColor);
-                ctx.strokeStyle = line;
-                ctx.lineWidth = 2;
-                ctx.lineJoin = "round";
-                ctx.lineCap = "round";
-                ctx.stroke();
-
-                // Soft area fill under the line
-                ctx.lineTo(pad + w, pad + h);
-                ctx.lineTo(pad, pad + h);
-                ctx.closePath();
-                const area = ctx.createLinearGradient(0, pad, 0, pad + h);
-                area.addColorStop(0, Qt.rgba(c.r, c.g, c.b, 0.26));
-                area.addColorStop(1, Qt.rgba(c.r, c.g, c.b, 0.0));
-                ctx.fillStyle = area;
-                ctx.fill();
-                ctx.restore();
-
-                if (spark.hoverIndex >= 0) {
-                    const hx = pad + spark.hoverIndex * stepX;
-                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.4);
+                    // Faint mid and base guides give the line a scale.
+                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.12);
                     ctx.lineWidth = 1;
+                    ctx.setLineDash([3, 4]);
                     ctx.beginPath();
-                    ctx.moveTo(hx, pad);
-                    ctx.lineTo(hx, pad + h);
+                    ctx.moveTo(pad, pad + h / 2 + 0.5);
+                    ctx.lineTo(pad + w, pad + h / 2 + 0.5);
                     ctx.stroke();
-                }
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.moveTo(pad, pad + h + 0.5);
+                    ctx.lineTo(pad + w, pad + h + 0.5);
+                    ctx.stroke();
 
-                // Highlighted (hovered) or last point dot
-                const dotIndex = spark.hoverIndex >= 0 && spark.hoverIndex < pts.length ? spark.hoverIndex : pts.length - 1;
-                ctx.beginPath();
-                const dotX = pad + dotIndex * stepX;
-                const dotY = yFor(spark.pointPercent(dotIndex));
-                if (spark.reveal >= 1) {
                     ctx.beginPath();
-                    ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 6 : 5, 0, Math.PI * 2);
-                    ctx.fillStyle = Qt.rgba(c.r, c.g, c.b, 0.22);
+                    ctx.moveTo(pad, yFor(spark.pointPercent(0)));
+                    for (let i = 1; i < pts.length; i++)
+                        ctx.lineTo(pad + i * stepX, yFor(spark.pointPercent(i)));
+                    const line = String(spark.lineColor);
+                    ctx.strokeStyle = line;
+                    ctx.lineWidth = 2;
+                    ctx.lineJoin = "round";
+                    ctx.lineCap = "round";
+                    ctx.stroke();
+
+                    // Soft area fill under the line
+                    ctx.lineTo(pad + w, pad + h);
+                    ctx.lineTo(pad, pad + h);
+                    ctx.closePath();
+                    const area = ctx.createLinearGradient(0, pad, 0, pad + h);
+                    area.addColorStop(0, Qt.rgba(c.r, c.g, c.b, 0.26));
+                    area.addColorStop(1, Qt.rgba(c.r, c.g, c.b, 0.0));
+                    ctx.fillStyle = area;
                     ctx.fill();
+
+                    if (spark.hoverIndex >= 0) {
+                        const hx = pad + spark.hoverIndex * stepX;
+                        ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.4);
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(hx, pad);
+                        ctx.lineTo(hx, pad + h);
+                        ctx.stroke();
+                    }
+
+                    // Highlighted (hovered) or last point dot
+                    const dotIndex = spark.hoverIndex >= 0 && spark.hoverIndex < pts.length ? spark.hoverIndex : pts.length - 1;
                     ctx.beginPath();
-                    ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 3.4 : 2.6, 0, Math.PI * 2);
-                    ctx.fillStyle = line;
-                    ctx.fill();
+                    const dotX = pad + dotIndex * stepX;
+                    const dotY = yFor(spark.pointPercent(dotIndex));
+                    if (spark.reveal >= 1) {
+                        ctx.beginPath();
+                        ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 6 : 5, 0, Math.PI * 2);
+                        ctx.fillStyle = Qt.rgba(c.r, c.g, c.b, 0.22);
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 3.4 : 2.6, 0, Math.PI * 2);
+                        ctx.fillStyle = line;
+                        ctx.fill();
+                    }
                 }
             }
         }
@@ -2549,7 +2554,10 @@ PopoutComponent {
                     readonly property real cap: Theme.cornerRadius - 2
                     property bool grown: false
 
-                    Component.onCompleted: growTimer.start()
+                    Component.onCompleted: {
+                        if (visible && !SettingsData.reduceMotion && ratio > 0) growTimer.start();
+                        else grown = true;
+                    }
 
                     Timer {
                         id: growTimer
@@ -2588,6 +2596,7 @@ PopoutComponent {
                         }
 
                         Behavior on height {
+                            enabled: barSlot.visible && !SettingsData.reduceMotion
                             NumberAnimation {
                                 duration: 520
                                 easing.type: Easing.OutCubic
@@ -3289,6 +3298,7 @@ PopoutComponent {
                     }
 
                     Sparkline {
+                        objectName: "history-" + card.provider.provider
                         width: parent.width
                         height: 38
                         points: parent.historyPoints

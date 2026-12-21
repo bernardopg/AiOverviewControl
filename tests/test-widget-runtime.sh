@@ -104,21 +104,29 @@ SH
     cp "$ROOT/tests/settings-window.qml" "$TMP/window.qml"
     captures="${AIOC_CAPTURE_DIR:-$TMP/captures}"
     mkdir -p "$captures"
-    env -i HOME="$TMP/home" PATH="$TMP/bin:$PATH" LANG=en_US.UTF-8 AIOC_TEST_PLUGIN_DIR="$TMP/plugin" \
-        XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
-        QT_QPA_PLATFORM=wayland QML_XHR_ALLOW_FILE_READ=1 QML_IMPORT_PATH="$IMPORTS" AIOC_CAPTURE_DIR="$captures" AIOC_WINDOW_FIXTURE=1 \
-        timeout 40 qs --no-color -p "$TMP/window.qml" >"$TMP/window.log" 2>&1 || {
-            tail -40 "$TMP/window.log" >&2
+    mkdir -p "$TMP/home/.config/dms"
+    cat > "$TMP/home/.config/dms/plugin_settings.json" <<'JSON'
+{"aiOverviewControl":{"providerLogoColor":"#112233", "pillProviders":"codex,claude", "openrouterView":"account", "historyRetention":"10000", "providerSelection":"codex,claude,deepseek,t3code", "barWindowOverrides":"codex:all,claude:all"}}
+JSON
+    for restart in 0 1; do
+        marker=SETTINGS_E2E_OK
+        if [[ "$restart" == 1 ]]; then marker=SETTINGS_RESTART_OK; fi
+        env -i AIOC_RESTART="$restart" HOME="$TMP/home" PATH="$TMP/bin:$PATH" LANG=en_US.UTF-8 AIOC_TEST_PLUGIN_DIR="$TMP/plugin" \
+            XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+            QT_QPA_PLATFORM=wayland QML_XHR_ALLOW_FILE_READ=1 QML_IMPORT_PATH="$IMPORTS" AIOC_CAPTURE_DIR="$captures" AIOC_WINDOW_FIXTURE=1 \
+            timeout 90 qs --no-color -p "$TMP/window.qml" >"$TMP/window-$restart.log" 2>&1 || {
+                tail -40 "$TMP/window-$restart.log" >&2
+                exit 1
+            }
+        if ! grep -q "$marker" "$TMP/window-$restart.log" || grep -Ei 'private-fixture-message|E2E FAIL|TypeError|ReferenceError|binding loop|Unable to assign|Cannot assign|will not function' "$TMP/window-$restart.log"; then
+            tail -40 "$TMP/window-$restart.log" >&2
             exit 1
-        }
-    if ! grep -q SETTINGS_E2E_OK "$TMP/window.log" || grep -Ei 'private-fixture-message|E2E FAIL|TypeError|ReferenceError|binding loop|Unable to assign|Cannot assign|will not function' "$TMP/window.log"; then
-        tail -40 "$TMP/window.log" >&2
-        exit 1
-    fi
-    grep SETTINGS_E2E_OK "$TMP/window.log"
+        fi
+        grep "$marker" "$TMP/window-$restart.log"
+    done
     python3 "$ROOT/tests/check-settings-render.py" "$captures"
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-        grep SETTINGS_E2E_OK "$TMP/window.log" >> "$GITHUB_STEP_SUMMARY"
+        grep -hE "SETTINGS_(E2E|RESTART)_OK" "$TMP"/window-*.log >> "$GITHUB_STEP_SUMMARY"
     fi
 fi
 cat > "$TMP/shell.qml" <<'QML'
@@ -129,6 +137,8 @@ import "plugin" as Plugin
 ShellRoot {
     id: root
     property int step: 0
+    property int chartPaints: 0
+    NumberAnimation { id: replay; property: "reveal"; from: 0; to: 1; duration: 700 }
     property bool pointerTest: Quickshell.env("AIOC_TEST_POINTER") === "1"
     property real dragScrollY: 0
     property bool paceHeroShown: false
@@ -1006,8 +1016,32 @@ ShellRoot {
                 // put a Codex card back for the IPC focus check below.
                 widget.providers = [{provider: "codex", usage: {primary: {usedPercent: 25, windowMinutes: 300}}}];
                 settings.resetToDefaults();
-                console.warn("FULL_UI_SMOKE_OK");
+                if (root.pointerTest) {
+                    widget.usageHistory = {codex: [1, 12, 8, 14, 23, 18]};
+                    widget.focusedProviderId = "codex";
+                    scene.visible = true;
+                }
                 root.step = 26;
+            } else if (root.step === 26) {
+                if (root.pointerTest) {
+                    const canvas = input.findChild(widget.dashboardView, "history-codex-canvas");
+                    const chart = input.findChild(widget.dashboardView, "history-codex");
+                    if (!canvas || !chart || !chart.visible || chart.width <= 0) {
+                        console.error("SMOKE FAIL: missing visible history chart"); return;
+                    }
+                    canvas.painted.connect(() => root.chartPaints++);
+                    chart.reveal = 0;
+                    replay.target = chart;
+                    replay.start();
+                }
+                root.step = 27;
+            } else if (root.step === 27) {
+                if (root.pointerTest && (replay.target.reveal !== 1 || root.chartPaints < 1 || root.chartPaints > 5)) {
+                    console.error("SMOKE FAIL: history reveal paints", root.chartPaints); return;
+                }
+                scene.visible = false;
+                console.warn("FULL_UI_SMOKE_OK", "chart paints", root.chartPaints);
+                root.step = 28;
             }
         }
     }

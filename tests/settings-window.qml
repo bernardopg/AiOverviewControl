@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import qs.Common
 import Quickshell
 import "plugin" as Plugin
 
@@ -44,22 +45,137 @@ ShellRoot {
             if (after) after();
         }), "capture unavailable");
     }
+    // Every entry must change its own stored preference before reset is allowed.
+    // Columns: group, key, expected value, dropdown row (-1 for clicks), optional control.
+    readonly property var cases: [
+        ["general", "languageOverride", "en_US", 1],
+        ["general", "refreshInterval", "60000", 0],
+        ["bar", "pillMode", "custom", 1],
+        ["bar", "pillProviders", "claude", -1, "pill-provider-codex"],
+        ["bar", "pillShowNames", "false"],
+        ["bar", "pillCompact", "false"],
+        ["bar", "showRemainingQuota", "true"],
+        ["bar", "pillResetMode", "progress", 2],
+        ["bar", "pillTooltip", "false"],
+        ["bar", "barWindowOverrides", "codex:primary,claude:all", 1, "bar-window-codex"],
+        ["dashboard", "densityMode", "compact", 1],
+        ["dashboard", "costCurrency", "EUR", 1],
+        ["dashboard", "providerLogoColor", "", -1, "logo-color-theme"],
+        ["dashboard", "showErrorProviders", "false"],
+        ["dashboard", "showClaudeProjects", "false"],
+        ["dashboard", "showAntigravityModelDetails", "true"],
+        ["dashboard", "openrouterView", "key-balance", 1],
+        ["notifications", "notifyThreshold", "75", 0],
+        ["notifications", "notifyWindowScope", "all", 1],
+        ["notifications", "notifyCooldownMinutes", "60", 1],
+        ["notifications", "notifyThresholds", "codex:75"],
+        ["notifications", "quotaNotifications", "false"],
+        ["providers", "pinnedProviders", "codex", -1, "provider-pin-codex"],
+        ["providers", "providerSelection", "codex,claude,deepseek,t3code,copilot", -1, "provider-chip-copilot"],
+        ["profiles", "claudeProfiles", "claude-work", -1, "claude-profile-add"],
+        ["antigravityAccounts", "antigravityAccounts", "antigravity-work", -1, "antigravity-account-add"],
+        ["data", "historyRetention", "500", 0]
+    ]
+    property int index: 0
+    property int phase: 0
+    property var verified: ({})
+    function reveal(name) {
+        const control = find(name);
+        check(control && control.visible, "hidden " + name);
+        const scroll = find("settings-scroll");
+        const y = control.mapToItem(scroll.contentItem, 0, 0).y;
+        scroll.contentY = Math.max(0, Math.min(y - 100, scroll.contentHeight - scroll.height));
+        return control;
+    }
+    function exercise() {
+        if (index === cases.length) {
+            const keys = Object.keys(page.settingDefaults);
+            for (const key of keys) check(verified[key], "untested preference " + key);
+            samples.sort((a,b) => a-b);
+            check(samples.length > 0, "no frame samples");
+            console.warn("SETTINGS_E2E_OK", "preferences", Object.keys(verified).length + "/" + keys.length,
+                "frames", samples.length, "p95_ms", samples[Math.ceil(samples.length * 0.95) - 1].toFixed(2),
+                "max_ms", samples[samples.length - 1].toFixed(2), "over_16.67_ms", samples.filter(t => t > 1000/60).length);
+            Qt.quit();
+            return;
+        }
+        const row = cases[index];
+        const key = row[1];
+        const name = row[4] || "setting-" + key;
+        if (phase === 0) {
+            page.category = row[0];
+            check(page.loadValue(key, page.settingDefaults[key]) !== row[2], "unchanged fixture " + key);
+            phase++;
+        } else if (phase === 1) {
+            const control = reveal(name);
+            if (key === "claudeProfiles") {
+                find("claude-profile-id").text = row[2];
+                find("claude-profile-name").text = "Work";
+                find("claude-profile-dir").text = "/tmp/fixture";
+            } else if (key === "antigravityAccounts") {
+                find("antigravity-account-id").text = row[2];
+                find("antigravity-account-email").text = "work@example.invalid";
+            }
+            if (row[3] >= 0) openMenu(control);
+            else if (key === "notifyThresholds") {
+                click(control);
+                for (const ch of row[2]) input.keyClick(ch);
+                input.keyClick(Qt.Key_Return);
+            } else click(control);
+            phase = row[3] >= 0 ? 2 : 3;
+        } else if (phase === 2) {
+            choose(find(name), row[3]);
+            phase++;
+        } else {
+            const value = service.data[key];
+            if (key === "claudeProfiles" || key === "antigravityAccounts")
+                check(value && JSON.parse(value)[row[2]], "missing account " + key);
+            else check(value === row[2], key + " expected " + row[2] + " got " + value);
+            verified[key] = true;
+            index++;
+            phase = 0;
+            if (index === cases.length) page.category = "";
+        }
+    }
     QtObject {
         id: service
-        property var data: ({openrouterView:"account", historyRetention:"10000", providerSelection:"codex,claude,deepseek,t3code", barWindowOverrides:"codex:all,claude:all"})
+        readonly property var data: SettingsData.pluginSettings.aiOverviewControl || ({})
         property var availablePlugins: ({})
         signal pluginDataChanged(string pluginId)
         function getPluginPath(id) { return Quickshell.env("AIOC_TEST_PLUGIN_DIR"); }
         function getPluginVariants(id) { return []; }
-        function loadPluginData(id, key, fallback) { return data[key] === undefined ? fallback : data[key]; }
-        function savePluginData(id, key, value) { data = Object.assign({}, data, { [key]: value }); }
+        function loadPluginData(id, key, fallback) { return SettingsData.getPluginSetting(id, key, fallback); }
+        function savePluginData(id, key, value) { SettingsData.setPluginSetting(id, key, value); }
     }
     Plugin.AiOverviewSettingsWindow { id: win; settingsService: service; visible: true }
     TestCase { id: input; when: false; parent: win.contentItem }
     FrameAnimation {
         running: win.visible && suite.step > 0 && suite.step <= 4
         onTriggered: if (Date.now() - suite.started < 230 && frameTime > 0)
-            suite.samples.push(Math.round(frameTime * 10000) / 10);
+            suite.samples.push(frameTime * 1000);
+    }
+    function restartCheck(n) {
+        if (n === 0) {
+            for (const row of cases) {
+                const value = page.loadValue(row[1], undefined);
+                if (row[1] === "claudeProfiles" || row[1] === "antigravityAccounts")
+                    check(value && JSON.parse(value)[row[2]], "restart " + row[1]);
+                else if (row[1] === "providerSelection")
+                    check(value === row[2] + ",claude-work,antigravity-work", "restart tracked profiles");
+                else check(value === row[2], "restart " + row[1]);
+            }
+            check(find("setting-pillResetMode").selected === "progress", "restored dropdown");
+            check(find("setting-showRemainingQuota").checked, "restored toggle");
+        }
+        if (n < 2) click(reveal("settings-reset"));
+        else {
+            for (const key in page.settingDefaults)
+                check(service.data[key] === page.settingDefaults[key], "reset " + key);
+            check(find("setting-pillResetMode").currentValue === page.resetLabels[0], "dropdown reset");
+            check(!find("setting-showRemainingQuota").checked, "toggle reset");
+            console.warn("SETTINGS_RESTART_OK");
+            Qt.quit();
+        }
     }
     Timer {
         interval: 520
@@ -67,6 +183,10 @@ ShellRoot {
         repeat: true
         onTriggered: {
             const n = suite.step++;
+            if (Quickshell.env("AIOC_RESTART") === "1") {
+                suite.restartCheck(n);
+                return;
+            }
             const page = win.page;
             const scroll = suite.find("settings-scroll");
             const search = suite.find("settings-search");
@@ -146,17 +266,11 @@ ShellRoot {
             } else if (n === 23) {
                 page.checkIndex = 1;
                 suite.click(suite.find("diagnostic-run"));
-            } else {
+            } else if (n === 24) {
                 suite.check(!page.checkPassed && page.checkResult === page.t("settings.health.failed", "Check failed"), "failed diagnostic");
                 suite.check(suite.shots === 8, "missing screenshots");
-                page.resetToDefaults();
-                suite.check(suite.find("setting-pillResetMode").selected === "off"
-                    && suite.find("setting-pillResetMode").currentValue === page.resetLabels[0], "dropdown reset");
-                suite.check(suite.find("setting-pillCompact").checked === false, "toggle reset");
-                suite.samples.sort((a,b) => a-b);
-                console.warn("SETTINGS_E2E_OK", "frames", suite.samples.length, "p95_ms", suite.samples[Math.floor(suite.samples.length * 0.95)]);
-                Qt.quit();
-            }
+                interval = 290;
+            } else suite.exercise();
         }
     }
 }

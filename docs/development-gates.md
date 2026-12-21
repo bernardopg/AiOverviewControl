@@ -67,15 +67,27 @@ and backward moves and nonmutation.
 The native suite uses an isolated home, a test settings service and offline
 adapters. Install QtTest and Pillow for the visible pass. To retain captures,
 run `AIOC_CAPTURE_DIR=/tmp/aioc-shots AIOC_REQUIRE_NATIVE_UI=1 AIOC_TEST_POINTER=1 tests/test-widget-runtime.sh` under Wayland with Dux Shell imports.
-The settings test types into search, clicks real dropdown rows and a toggle,
-checks the preview and saved values, closes and reopens the window, runs a
-fixture diagnostic and verifies history polling stops. QtTest supplies
-synthetic events, so the test disables the dropdown's compositor focus grab.
-The test checks geometry, header and body contrast and distinct captures
-for five locales, search and the preview overlay. It reports sampled frame
-intervals during bulk changes. Timing is informational because headless
-software rendering differs from a desktop GPU. This does not measure
-compositor presentation, all QML branches or live provider availability.
+The visible pass changes every key in `settingDefaults` through its control
+and checks the saved value before reset. A new key without a case fails the
+suite. The service shim delegates reads and writes to Dux Shell's SettingsData
+in a temporary home. A second Quickshell process loads the file, verifies
+the resulting values (including automatically tracked profiles), clicks the
+reset button twice and checks every default. QtTest supplies synthetic events.
+The dropdown compositor grab is disabled, form fixtures populate text fields
+before clicking Add and the test selects sections programmatically.
+
+The suite also checks search, history polling, diagnostics and eight captures
+across five locales. The preference count covers one change and reset per
+key. It excludes combinations, other plugin flows and live provider accounts.
+It is independent of shell statement coverage.
+
+The dashboard replays a 700 ms history reveal and allows one to five Canvas
+paint completions. The scene graph clips a fixed texture between repaints.
+The settings pass reports the sample count, p95, maximum and count above
+1000/60 ms for four bulk changes. These are Qt frame intervals. They include
+scheduler jitter and cannot identify missed compositor presentations.
+Compare runs on the same display, renderer and load. Headless CI timing
+is informational.
 
 `AIOC_TEST_POINTER=1 tests/test-widget-runtime.sh` also opens a temporary fixture window
 and sends a fast synthetic mouse drag (without a hold). It checks that pin order

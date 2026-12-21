@@ -10,12 +10,14 @@
 
 ### Fixed
 
+- History graphs reveal a cached line instead of repainting every frame. Bulk settings changes skip simultaneous icon transitions and daily bars respect reduced motion.
+
 - The preview follows the bar's automatic selection, shows every vertical entry in a scrollable strip and uses the same reset rounding. Empty quotas draw no fill, the 9Router icon keeps its numeral and the dashboard explains its pace markers.
 - Closed settings windows stop polling history. Bulk section changes avoid repeated layout animations, and the plugin respects reduced motion. Checkout installation includes both shared presentation directories.
 
 ### CI
 
-- Exercise the settings window with pointer and keyboard events, check eight rendered states and report animation timings separately from shell statement coverage.
+- Exercise the settings window with pointer and keyboard events, verify every preference across a process restart, check eight rendered states and report animation timings separately from shell statement coverage.
 
 - Updated github/codeql-action/upload-sarif to 4.39.6 for the Scorecard workflow.
 

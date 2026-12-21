@@ -2352,6 +2352,7 @@ PluginSettings {
 
         Loader {
             width: parent.width
+            asynchronous: true
             active: diagnosticsSection.expanded && diagnosticsSection.matches
             sourceComponent: Column {
                 spacing: Theme.spacingS
@@ -2538,6 +2539,7 @@ PluginSettings {
                 spacing: Theme.spacingS
 
                 DButton {
+                    objectName: "settings-reset"
                     text: resetCard.armed
                         ? t("settings.reset_confirm", "Confirm reset")
                         : t("settings.reset_action", "Reset to defaults")
@@ -2683,6 +2685,7 @@ PluginSettings {
                 model: providerSection.providers.filter(function(p) { return root.providerMatches(p); })
                 delegate: Rectangle {
                     id: providerChip
+                    objectName: "provider-chip-" + modelData.id
                     required property var modelData
                     readonly property bool active: root.isSelected(modelData.id)
                     readonly property var health: root.healthFor(modelData.id)
@@ -2821,6 +2824,7 @@ PluginSettings {
 
                         DActionButton {
                             Layout.alignment: Qt.AlignVCenter
+                            objectName: "provider-pin-" + providerDetailRow.modelData.id
                             buttonSize: 26
                             iconName: root.isPinned(providerDetailRow.modelData.id) ? "star" : "star_border"
                             iconColor: root.isPinned(providerDetailRow.modelData.id) ? Theme.primary : Theme.surfaceVariantText
@@ -2883,11 +2887,12 @@ PluginSettings {
         border.color: Theme.withAlpha(Theme.primary, groupHeader.activeFocus ? 0.8 : (expanded ? 0.18 : 0.1))
         implicitHeight: groupHeader.height + (expanded ? groupBody.implicitHeight + Theme.spacingM : 0)
         clip: true
+        readonly property bool animateFold: root.pageActive && !root.bulkChange && !root.filtering && !SettingsData.reduceMotion
         Behavior on implicitHeight {
-            enabled: root.pageActive && !root.bulkChange && !root.filtering && !SettingsData.reduceMotion
+            enabled: group.animateFold
             NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
         }
-        Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 140 } }
+        Behavior on color { enabled: group.animateFold; ColorAnimation { duration: 140 } }
 
         Item {
             id: groupHeader
@@ -2914,7 +2919,7 @@ PluginSettings {
                     height: 34
                     radius: 17
                     color: Theme.withAlpha(Theme.primary, group.expanded ? 0.18 : 0.11)
-                    Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 140 } }
+                    Behavior on color { enabled: group.animateFold; ColorAnimation { duration: 140 } }
 
                     DIcon {
                         anchors.centerIn: parent
@@ -2955,7 +2960,7 @@ PluginSettings {
                     size: 20
                     color: group.expanded ? Theme.primary : Theme.surfaceVariantText
                     rotation: group.expanded ? 180 : 0
-                    Behavior on rotation { NumberAnimation { duration: SettingsData.reduceMotion ? 0 : 180; easing.type: Easing.OutCubic } }
+                    Behavior on rotation { enabled: group.animateFold; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 }
             }
 
@@ -2979,7 +2984,7 @@ PluginSettings {
             visible: group.expanded || group.height > groupHeader.height + 1
             opacity: group.expanded ? 1 : 0
             Behavior on opacity {
-                enabled: !root.bulkChange && !SettingsData.reduceMotion
+                enabled: group.animateFold
                 NumberAnimation { duration: 140 }
             }
         }
