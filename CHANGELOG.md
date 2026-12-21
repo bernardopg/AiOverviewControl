@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Update the ClusterFuzzLite Python builder to the December 14 OSS-Fuzz image after its seven-day quarantine.
+- Validate release link paths component by component and enforce the seven-day OSS-Fuzz image quarantine using registry upload times.
 
 ## 2.11.0 - 2026-12-21
 

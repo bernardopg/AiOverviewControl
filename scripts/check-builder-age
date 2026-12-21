@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Compare the actual FROM pin with the PR base, even after a branch update.
+set -euo pipefail
+file=.clusterfuzzlite/Dockerfile
+base=${1:?expected PR base SHA}
+[[ $base =~ ^[a-f0-9]{40}$ ]] || exit 1
+git diff --quiet "$base" HEAD -- "$file" && exit 0
+pin=$(grep -iE '^[[:space:]]*FROM[[:space:]]' "$file")
+if [[ ! $pin =~ ^FROM\ gcr\.io/oss-fuzz-base/base-builder-python@(sha256:[a-f0-9]{64})$ ]]; then
+    echo 'Expected one digest-pinned OSS-Fuzz Python builder' >&2
+    exit 1
+fi
+digest=${BASH_REMATCH[1]}
+if [[ $(git show "$base:$file" | grep -iE '^[[:space:]]*FROM[[:space:]]') == "$pin" ]]; then
+    exit 0
+fi
+curl -fsS --max-time 30 --retry 2 https://gcr.io/v2/oss-fuzz-base/base-builder-python/tags/list |
+    jq -e --arg digest "$digest" '
+        .manifest[$digest].timeUploadedMs | tonumber |
+        if . <= 0 then error("Missing registry upload time")
+        elif . > (now - 7*86400)*1000 then error("Builder must be at least seven days old")
+        else true end'

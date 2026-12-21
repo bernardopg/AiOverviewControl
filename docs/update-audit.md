@@ -49,3 +49,19 @@ GitHub manages CodeQL with extended queries for Actions, JavaScript/TypeScript
 and Python. Local files and remote inputs are in scope. The Scorecard workflow
 uploads its own SARIF. Its review and branch protection findings reflect the
 single-maintainer policy described in [repository rules](repository-rules.md).
+
+## OSS-Fuzz image quarantine
+
+GCR exposes the upload time in its manifest listing, but Dependabot cannot
+always read it. Docker proposals can arrive immediately. The required
+Changelog integrity job and the ClusterFuzzLite build both run
+`scripts/check-builder-age` on pull requests before accepting a changed
+builder. Missing metadata, an unpinned image or fewer than seven full days
+since upload fail the check. Unchanged pins need no registry connection.
+Actions and pip retain their Dependabot cooldowns.
+
+Review the exact digest in the [GCR listing](https://gcr.io/v2/oss-fuzz-base/base-builder-python/tags/list).
+Rerun failed jobs after the waiting period or choose an older verified digest.
+Include a substantive Unreleased entry for dependency PRs. Pushing a manual
+change to a Dependabot branch transfers responsibility for subsequent updates
+to the maintainer.
