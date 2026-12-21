@@ -45,8 +45,7 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "America/Sao_Paulo"
-    cooldown:
-      default-days: 7
+    # GCR omits the date Dependabot needs. CI checks timeUploadedMs before use.
     labels: ["dependencies", "area:ci"]
     commit-message:
       prefix: "ci"

@@ -42,6 +42,10 @@ assert 'https://github.com/example/plugin/blob/v1.1.0/docs/usage.md' in notes
 assert 'https://example.invalid/x' in notes and '](#section)' in notes
 assert 'Initial working release.' not in notes
 PY
+check --notes --repository org-name/repo.name_1 >/dev/null
+for repo in org /repo org/ org/repo/extra org/.. './repo' 'org/repo?' "$(printf '%010000d' 0 | tr 0 -)/bad!"; do
+    reject 'invalid repository' --notes --repository "$repo"
+done
 reject 'tag/manifest mismatch' --tag v1.0.0
 printf '{"version":"0.9.0"}\n' > "$TMP/plugin.json"
 printf '## Unreleased\n## 0.9.0\n- Downgrade release.\n' > "$TMP/CHANGELOG.md"

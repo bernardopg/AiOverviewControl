@@ -37,6 +37,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify OSS-Fuzz builder quarantine
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: scripts/check-builder-age "$BASE_SHA"
       - name: Reject missing or empty release and PR notes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
