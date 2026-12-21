@@ -6,8 +6,8 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/plugin/scripts"
 cp "$ROOT/scripts/reload-plugin" "$TMP/plugin/scripts/"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -r "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$TMP/plugin/"
-cp -r "$ROOT/i18n" "$TMP/plugin/"
+cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$TMP/plugin/"
+cp -R "$ROOT/i18n" "$TMP/plugin/"
 RELOAD="$TMP/plugin/scripts/reload-plugin"
 export QS_CALLS="$TMP/qs-calls"
 cat > "$TMP/bin/qs" <<'SH'
@@ -25,7 +25,8 @@ esac
 SH
 chmod +x "$TMP/bin/qs"
 export PATH="$TMP/bin:$PATH"
-bash "$RELOAD" | grep -q 'shell: PLUGIN_RELOAD_SUCCESS'
+result="$(bash "$RELOAD")"
+grep -q 'shell: PLUGIN_RELOAD_SUCCESS' <<<"$result"
 if RELOAD_DISABLED=1 bash "$RELOAD" >/dev/null 2>&1; then exit 1; fi
 if RELOAD_FAIL=1 bash "$RELOAD" >/dev/null 2>&1; then exit 1; fi
 if bash "$RELOAD" 'unsafe;id' >/dev/null 2>&1; then exit 1; fi
@@ -37,6 +38,11 @@ if bash "$RELOAD" > "$TMP/invalid-json.log" 2>&1; then
 fi
 [[ ! -s "$QS_CALLS" ]] || { echo 'FAIL: invalid JSON reached the running shell' >&2; exit 1; }
 cp "$ROOT/i18n/en.json" "$TMP/plugin/i18n/en.json"
+rm "$TMP/plugin/bar/QuotaValue.qml"
+if bash "$RELOAD" > "$TMP/missing-value.log" 2>&1 || [[ -s "$QS_CALLS" ]]; then
+  echo 'FAIL: reload accepted a missing bar component' >&2; exit 1
+fi
+cp "$ROOT/bar/QuotaValue.qml" "$TMP/plugin/bar/"
 rm "$TMP/plugin/ClaudeProfiles.js"
 if bash "$RELOAD" > "$TMP/missing-module.log" 2>&1; then
   echo 'FAIL: reload accepted a missing JavaScript module' >&2; exit 1

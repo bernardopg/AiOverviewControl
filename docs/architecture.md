@@ -185,6 +185,7 @@ All SQLite access is `-readonly`: the gateway keeps `state.db` live in WAL mode,
 | `historyRetention` | `2000` | Maximum local usage-history snapshots. |
 | `pinnedProviders` | empty | Provider IDs sorted before unpinned cards. |
 | `providerLogoColor` | current Dux Shell primary color | Monochrome tint for provider logos and notification icons. |
+| `pillResetMode` | `off` | The horizontal and vertical pills and their settings previews share `bar/QuotaValue.qml`. Countdown (`compact`) reads `resetsAt`, while `progress` also needs `windowMinutes`. The existing 10-second stale clock updates both without fetching usage. |
 | `pillTooltip` | `true` | Show the hover tooltip describing the bar pill's provider, window, percentage, and reset. |
 | `pillShowNames` | `true` | Render provider names in the horizontal bar pill; `false` keeps logo + percentage. |
 | `pillCompact` | `false` | Tighten the separator and entry spacing of the bar pill. |

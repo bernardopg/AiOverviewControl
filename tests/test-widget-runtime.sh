@@ -31,8 +31,8 @@ pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/plugin/providers" "$TMP/home" "$TMP/bin"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -r "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$TMP/plugin/"
-cp -r "$ROOT/i18n" "$ROOT/assets" "$TMP/plugin/"
+cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$TMP/plugin/"
+cp -R "$ROOT/i18n" "$ROOT/assets" "$TMP/plugin/"
 for name in get-provider-usage get-provider-health get-local-analytics get-claude-usage get-9router-analytics get-pi-analytics get-hermes-analytics get-usage-history get-history-stats get-exchange-rates record-usage-history; do
     printf '#!/bin/bash\nprintf '\''{"providers":[],"error":"fixture"}\\n'\''\n' > "$TMP/plugin/providers/$name"
     chmod +x "$TMP/plugin/providers/$name"
@@ -54,8 +54,8 @@ if [[ "${1:-}" == claude-work* ]]; then
       else $selection | split(",") | map(. as $id | {
         provider:$id, source:"claude-local",
         usage:{identity:{providerID:$id},
-          primary:{usedPercent:(if $id == "claude-work" then 73 else 12 end),windowMinutes:300},
-          secondary:{usedPercent:(if $id == "claude-work" then 81 else 22 end),windowMinutes:10080}},
+          primary:{usedPercent:(if $id == "claude-work" then 73 else 12 end),windowMinutes:300,resetsAt:((now+10500)|todateiso8601)},
+          secondary:{usedPercent:(if $id == "claude-work" then 81 else 22 end),windowMinutes:10080,resetsAt:((now+597600)|todateiso8601)}},
         analytics:(if $id == "claude-work" then
             {weekTokens:900,weekModels:"opus:900",weekProjects:"/work/app:900",rateLimitTier:"default_claude_max_20x"}
           else
@@ -259,6 +259,26 @@ ShellRoot {
                     || widget.pillTooltipText().indexOf(widget.quotaPercentText(25)) < 0) {
                     console.error("SMOKE FAIL: remaining quota pill, dashboard or tooltip"); return;
                 }
+                const resetControl = input.findChild(settings, "setting-pillResetMode");
+                const number = input.findChild(horizontal, "pill-percent-codex");
+                const verticalNumber = input.findChild(vPill.item, "pill-vertical-entry-codex").children.find(c => c.text === "75%");
+                if (!resetControl || resetControl.selected !== "off" || number.rightPadding || number.bottomPadding) {
+                    console.error("SMOKE FAIL: reset display default"); return;
+                }
+                resetControl.picked("compact");
+                widget.pluginData = service.data;
+                if (number.countdown !== "3h0m" || number.rightPadding <= 0 || verticalNumber.bottomPadding <= 0
+                    || verticalNumber.rightPadding || verticalNumber.countdown !== number.countdown) {
+                    console.error("SMOKE FAIL: countdown geometry " + number.countdown); return;
+                }
+                resetControl.picked("progress");
+                widget.pluginData = service.data;
+                if (!number.tracked || Math.abs(number.elapsed - 0.4) > 0.01 || !verticalNumber.tracked
+                    || number.rightPadding || number.bottomPadding <= 0 || number.text !== "75%") {
+                    console.error("SMOKE FAIL: elapsed time must be independent of consumption"); return;
+                }
+                resetControl.picked("off");
+                widget.pluginData = service.data;
                 // The hero and the expanded card both pace the two timed
                 // windows: a tick on each, a flame on the tertiary only, and
                 // the numbers only on hover.
@@ -547,6 +567,29 @@ ShellRoot {
                     || !single.children.find(item => item.visible && item.text === "88%")) {
                     console.error("SMOKE FAIL: multi-window pill " + JSON.stringify(texts)); return;
                 }
+                widget.pillResetMode = "compact";
+                const labels = windows.map(row => input.findChild(row, "pill-window-percent"));
+                const stacked = vertical.children.filter(c => c.visible && c.children.length === 2).map(c => c.children[1]);
+                if ([labels, stacked].some(items => items.map(item => item.countdown).join() !== "2h55m,6d22h")) {
+                    console.error("SMOKE FAIL: independent reset labels"); return;
+                }
+                // Change only the timestamp behind the binding, then advance the shared clock.
+                const sample = { windowMinutes: 300, resetsAt: new Date(Date.now() + 30000).toISOString() };
+                labels[0].quota = sample;
+                if (labels[0].countdown !== "1m") { console.error("SMOKE FAIL: last minute"); return; }
+                for (const date of [new Date(Date.now() - 1).toISOString(), "invalid", null]) {
+                    sample.resetsAt = date;
+                    widget.staleTickMs++;
+                    if (labels[0].timed || labels[0].rightPadding) { console.error("SMOKE FAIL: expired reset"); return; }
+                }
+                for (const extra of [{isBalance:true}, {hasLimit:false}]) {
+                    labels[0].quota = Object.assign({resetsAt: labels[1].quota.resetsAt}, extra);
+                    if (labels[0].timed) { console.error("SMOKE FAIL: non-quota countdown"); return; }
+                }
+                widget.pillResetMode = "progress";
+                labels[0].quota = {resetsAt: labels[1].quota.resetsAt};
+                if (labels[0].tracked || !labels[1].tracked) { console.error("SMOKE FAIL: unknown duration"); return; }
+                widget.pillResetMode = "off";
                 settings.saveValue("barWindowOverrides", "claude-work:secondary+primary");
                 if (settings.barChoiceFor("claude-work") !== "primary+secondary") {
                     console.error("SMOKE FAIL: settings multi-window slot"); return;
@@ -799,17 +842,22 @@ ShellRoot {
                     console.error("SMOKE FAIL: preview entries: " + (preview ? preview.entries : "none") + " " + numbers(claudeEntry) + " " + numbers(deepseekEntry)); return;
                 }
                 settings.setBarChoice("claude", "primary+secondary");
+                input.findChild(settings, "setting-pillResetMode").picked("compact");
                 input.findChild(settings, "setting-showRemainingQuota").toggled(true);
                 input.findChild(settings, "setting-pillShowNames").toggled(false);
                 root.step = 21;
             } else if (root.step === 21) {
                 const preview = input.findChild(settings, "settings-preview");
                 const claudeEntry = input.findChild(preview, "preview-entry-claude");
-                const numbers = Array.from(claudeEntry.children).reduce((all, row) => all.concat(Array.from(row.children || [])), [])
-                    .filter(t => t.objectName === "preview-number").map(t => t.text);
+                const previewValues = Array.from(claudeEntry.children).reduce((all, row) => all.concat(Array.from(row.children || [])), [])
+                    .filter(t => t.objectName === "preview-number");
+                const numbers = previewValues.map(t => t.text);
                 const tooltip = input.findChild(preview, "preview-tooltip");
                 // The page itself is hidden in this scene, so visibility is checked
                 // through the conditions the items bind to.
+                if (previewValues.map(v => v.countdown).join() !== "2h55m,6d22h") {
+                    console.error("SMOKE FAIL: countdown preview"); return;
+                }
                 if (numbers.join(",") !== "33%,19%" || preview.names || preview.tooltip !== true || !tooltip
                     || settings.previewTooltipText().indexOf("Claude · " + settings.t("window.session", "Session")) < 0) {
                     console.error("SMOKE FAIL: preview did not follow the bar settings: " + numbers + " / " + settings.previewTooltipText()); return;
