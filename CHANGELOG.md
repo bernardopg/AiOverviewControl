@@ -4,11 +4,15 @@
 
 ### Added
 
+- **Settings → Dashboard** now shares the AI quotas card's provider count and tone with the Dux Shell overview editor.
+
 - **Reset time** in **Settings → Bar pill** shows a countdown beside each quota or a thin line for elapsed time below it. Both options work on horizontal and vertical bars, with a live preview. The default is off. Thanks to [@guidi-injenia](https://github.com/guidi-injenia) for the suggestion in [#161](https://github.com/bernardopg/AiOverviewControl/issues/161).
 
 - Search translated settings and jump to any section. The standalone window offers a floating preview while you scroll. Diagnostics now run one selected check at a time with a local pass/fail result.
 
 ### Fixed
+
+- The AI quotas card keeps names and values inside narrow cells, fits six providers in two columns on larger cards and follows manual pin order. Pin, window and remaining-quota changes reach the card without waiting for the next provider refresh.
 
 - The AI quotas card now matches the pill for OpenRouter key balances and OpenCode Console balances with a credit limit or top-up baseline. The usage bar stays visible and is empty at zero usage.
 - Short dashboard windows now scroll to the last provider’s controls even when the compositor allocates less than the requested height.

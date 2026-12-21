@@ -470,6 +470,8 @@
   "resets.result_auth": "服务商拒绝了登录。请先打开一次其 CLI，然后重试。",
   "resets.result_unavailable": "现在无法使用任何重置。",
   "resets.result_error": "重置未被确认。请先检查你的限额再重试。",
+  "settings.dash_card": "Dux Shell · AI 配额",
+  "settings.dash_card_desc": "这些选项也适用于概览编辑器。请在那里添加卡片或调整卡片大小。提供商数量为上限。",
   "dash.reset_minutes": "{count} 分钟后重置",
   "dash.reset_hours": "{count} 小时后重置",
   "dash.reset_days": "{count} 天后重置",

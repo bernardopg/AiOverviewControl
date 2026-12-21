@@ -2,6 +2,15 @@
 
 All settings are stored through Dux Shell. Plugin updates do not overwrite user choices.
 
+## Dux Shell overview card
+
+The [AI quotas card](./usage.md#the-dashboard-card) uses the native Dux
+Shell registry. Both editors share `dashOptions.plugin_aiOverviewControl`.
+`count` accepts `0` (fit), `1`, `3` or `6`. `tone` accepts an empty string
+(surface), `primary`, `secondary` or `tertiary`. Resetting plugin settings
+restores fit and surface without moving or removing the card. Placement
+and dimensions belong to the Dux Shell overview editor.
+
 ## Settings
 
 | Key | Values | Default | Purpose |

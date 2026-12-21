@@ -2091,17 +2091,22 @@ PluginComponent {
                 hasLimit: !!window && window.hasLimit === true
             });
         }
-        // Pinned first, then the most used; failed providers last.
+        // Preserve manual pin order, then rank the rest by usage.
         const rank = item => item.error ? -1 : (item.percent ?? 0);
-        items.sort((a, b) => (Number(b.pinned) - Number(a.pinned)) || (rank(b) - rank(a)));
+        items.sort((a, b) => a.pinned && b.pinned
+            ? pinnedProviders.indexOf(a.id) - pinnedProviders.indexOf(b.id)
+            : (Number(b.pinned) - Number(a.pinned)) || (rank(b) - rank(a)));
         return {version: 1, updatedAt: new Date().toISOString(), remaining: showRemainingQuota, items: items};
     }
-    onProvidersChanged: dashSnapshotTimer.restart()
+    onDisplayProvidersChanged: dashSnapshotTimer.restart()
+    onPinnedProvidersChanged: dashSnapshotTimer.restart()
+    onBarWindowOverridesChanged: dashSnapshotTimer.restart()
+    onShowRemainingQuotaChanged: dashSnapshotTimer.restart()
     Timer {
         id: dashSnapshotTimer
         interval: 500
         onTriggered: {
-            if (root.providers.length === 0 || root._pluginDir.length === 0)
+            if (root._pluginDir.length === 0 || (!root.providers.length && !root.lastUpdatedMs && !root.hasError))
                 return;
             Quickshell.execDetached(["sh", "-c", "umask 077; d=\"${1%/*}\"; mkdir -p \"$d\" && printf '%s' \"$2\" > \"$1.tmp\" && mv -f \"$1.tmp\" \"$1\"",
                 "sh", root.dashSnapshotPath, JSON.stringify(root.dashSnapshot())]);

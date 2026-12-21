@@ -65,7 +65,7 @@ ShellRoot {
             }
         }
     }
-    Plugin.AiOverviewDashCard { id: dash; width: 360; height: 400 }
+    Plugin.AiOverviewDashCard { id: dash; live: true; width: 360; height: 400 }
     Process {
         id: prepare
         command: ["bash", suite.base + "/prepare"]
