@@ -91,7 +91,8 @@ Item {
         // Applying the colorization to the image layer keeps the original
         // transparent SVG silhouette; do not use it as a sibling effect
         // source, which is opaque with this renderer.
-        layer.enabled: true
+        // The 9Router tile uses an opaque background and a contrasting numeral.
+        layer.enabled: root.canonicalId !== "9router"
         layer.effect: MultiEffect {
             brightness: 1.0
             colorization: 1.0

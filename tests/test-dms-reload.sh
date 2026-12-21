@@ -6,7 +6,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/plugin/scripts"
 cp "$ROOT/scripts/reload-plugin" "$TMP/plugin/scripts/"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$TMP/plugin/"
+cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$ROOT/presentation" "$TMP/plugin/"
 cp -R "$ROOT/i18n" "$TMP/plugin/"
 RELOAD="$TMP/plugin/scripts/reload-plugin"
 export QS_CALLS="$TMP/qs-calls"
@@ -43,6 +43,11 @@ if bash "$RELOAD" > "$TMP/missing-value.log" 2>&1 || [[ -s "$QS_CALLS" ]]; then
   echo 'FAIL: reload accepted a missing bar component' >&2; exit 1
 fi
 cp "$ROOT/bar/QuotaValue.qml" "$TMP/plugin/bar/"
+mv "$TMP/plugin/presentation/Quota.js" "$TMP/quota.backup"
+if bash "$RELOAD" > "$TMP/missing-selection.log" 2>&1 || [[ -s "$QS_CALLS" ]]; then
+  echo 'FAIL: reload accepted a missing shared selection module' >&2; exit 1
+fi
+mv "$TMP/quota.backup" "$TMP/plugin/presentation/Quota.js"
 rm "$TMP/plugin/ClaudeProfiles.js"
 if bash "$RELOAD" > "$TMP/missing-module.log" 2>&1; then
   echo 'FAIL: reload accepted a missing JavaScript module' >&2; exit 1

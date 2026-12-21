@@ -16,6 +16,8 @@ ProviderLogo.qml                  Local provider-logo resolution and fallback ic
 HeaderAction.qml                  Icon-only capsule button shared by the popout, cards, and windows
 AiOverviewSettingsWindow.qml      Standalone settings window and About window (hosts the settings page)
 AiOverviewDashCard.qml            Dashboard "AI quotas" card; reads dash-snapshot.json, never queries providers
+presentation/Quota.js             shared selection, remaining time and display units
+bar/QuotaValue.qml                horizontal and vertical quota values in the widget and preview
 lib/BarWindows.js                 bar window selection: barWindowOverrides parsing and the windows the pill shows
 detect/DetectProvidersPanel.qml   Provider detection panel, shared by the dashboard sheet and the settings Providers group
 detect/ProviderDetect.js          Provider detection: sorts health evidence into ready / unverified / already tracked

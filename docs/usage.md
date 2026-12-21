@@ -50,7 +50,7 @@ AiOverviewControl is installed. For the setting keys themselves see
 - Hover the pill to see which window each number comes from and when it resets.
   A window heading for exhaustion before its reset (see [Pace](#pace)) adds
   **used up in 2h 10m at this pace**; a window on pace adds nothing.
-- Crowded bar? In **Settings → Interface**, turn off **Provider names in pill**
+- Crowded bar? In **Settings → Bar pill**, turn off **Provider names in pill**
   to keep only the logo and percentage, and turn on **Compact pill spacing** to
   tighten the gap around the `·` between providers. Hovering still names each
   provider.
@@ -220,22 +220,32 @@ spending the quota evenly over the window.
 The ⚙ button opens a standalone settings window. It hosts the same page as
 **Dux Shell Settings → Plugins → AiOverviewControl**, so both write the same values.
 
-The page opens on a **Live preview** of the bar pill, drawn the way the bar
-draws it, with a vertical bar beside it and the hover tooltip under it. It
-uses sample numbers rather than your real usage and follows every bar setting
-at once: pill mode and the providers it shows, names, compact spacing,
-remaining quota, the tooltip, each provider's bar usage window and the
-OpenRouter main bar.
+Use **Search settings** to find translated controls and options. Select a
+section in **All sections** to narrow the results. Clear both filters to
+restore the previous folds. In the standalone window, **Ctrl+F** returns to
+the search field. The expand button next to the health check opens or folds
+all nine sections. A new page starts with **Bar pill** open.
 
-The settings sit in foldable groups: **General** (language, refresh interval),
-**Bar pill**, **Dashboard**, **Notifications**, **Providers** (with a search
-field over the 45 adapters, readiness, pinning and
-[Detect providers](#detect-providers)), **Claude profiles**,
-**Antigravity accounts**,
-**History and data** and **Diagnostics and tests**. A folded group shows a
-one-line summary of its state, such as `Custom · 3 in the bar`; the button
-next to the health re-check expands or collapses every group. The page
-reopens with **Bar pill** open, next to the preview.
+**Live preview** uses sample readings. Auto shows providers with positive
+usage, or all successful readings when none is positive. To keep a balance
+or local cost visible alongside active quotas, select **Custom** and include
+it. Drag long previews horizontally or vertically. The eye button in the
+standalone window shows a second preview without losing your scroll position.
+Changes are saved as you make them. The saved indicator acknowledges the
+settings service call. It does not wait for a provider refresh.
+
+**Providers** has its own catalog search, readiness checks, pinning and
+[Detect providers](#detect-providers). **History and data** reads snapshot
+counts when expanded and refreshes them at the configured interval, at most
+once a minute. Closing the standalone window stops this polling.
+
+Under **Diagnostics and tests**, choose a check and press **Run check**.
+Adapter checks can contact the selected providers using the saved account
+configuration. Only success or failure is displayed. The check times out
+after 45 seconds. The command strip scrolls sideways. Copies omit private
+profile and account mappings, so a terminal may need its own environment.
+Export, dependency checks and QML lint are copy-only here. Use **History and
+data** for an interactive export.
 
 Its header adds links to upvote, the repository, the issue tracker, and an
 **About** window with the version, the developer, and ways to support the

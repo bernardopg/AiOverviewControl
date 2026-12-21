@@ -1,4 +1,5 @@
 import QtQuick
+import "../presentation/Quota.js" as Quota
 import qs.Common
 import qs.Widgets
 
@@ -16,13 +17,12 @@ StyledText {
         if ((mode !== "compact" && mode !== "progress") || !quota || quota.isBalance || quota.hasLimit === false)
             return 0;
         if (sample)
-            return quota.windowMinutes === 300 ? 175 : quota.windowMinutes === 10080 ? 9960 : 20160;
+            return Quota.sampleMinutes(quota.windowMinutes);
         if (!quota.resetsAt)
             return 0;
         // The existing stale clock invalidates this binding between provider refreshes.
         tick;
-        const diff = Date.parse(quota.resetsAt) - Date.now();
-        return diff > 0 ? diff / 60000 : 0;
+        return Quota.remaining(quota.resetsAt, Date.now()) || 0;
     }
     readonly property real duration: Number(quota && quota.windowMinutes) || 0
     readonly property bool timed: mode === "compact" && minutesLeft > 0
@@ -31,13 +31,10 @@ StyledText {
     readonly property string countdown: {
         if (!timed)
             return "";
-        const minutes = Math.ceil(minutesLeft);
-        const hours = Math.floor(minutes / 60);
-        if (hours >= 24)
-            return t("bar.days_hours", "{d}d{h}h", { d: Math.floor(hours / 24), h: hours % 24 });
-        if (hours > 0)
-            return t("bar.hours_minutes", "{h}h{m}m", { h: hours, m: minutes % 60 });
-        return t("bar.minutes", "{m}m", { m: minutes });
+        const parts = Quota.units(minutesLeft);
+        if (parts.d !== undefined) return t("bar.days_hours", "{d}d{h}h", parts);
+        if (parts.h !== undefined) return t("bar.hours_minutes", "{h}h{m}m", parts);
+        return t("bar.minutes", "{m}m", parts);
     }
 
     rightPadding: timed && !vertical ? timerLabel.implicitWidth + 4 : 0

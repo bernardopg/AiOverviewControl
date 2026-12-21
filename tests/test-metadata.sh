@@ -50,6 +50,12 @@ cp "$TMP/docs/installation.md" "$TMP/docs/installation.backup"
 sed -i 's| lib detect accounts providers | detect accounts providers |' "$TMP/docs/installation.md"
 reject 'checkout install missing lib directory'
 mv "$TMP/docs/installation.backup" "$TMP/docs/installation.md"
+for directory in bar presentation; do
+  cp "$TMP/docs/installation.md" "$TMP/docs/installation.backup"
+  sed -i "s/ $directory / /" "$TMP/docs/installation.md"
+  reject "checkout install missing $directory directory"
+  mv "$TMP/docs/installation.backup" "$TMP/docs/installation.md"
+done
 # Both also import detect/ (provider detection).
 cp "$TMP/docs/installation.md" "$TMP/docs/installation.backup"
 sed -i 's| lib detect accounts providers | lib accounts providers |' "$TMP/docs/installation.md"

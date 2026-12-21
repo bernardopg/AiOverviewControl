@@ -31,7 +31,7 @@ pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/plugin/providers" "$TMP/home" "$TMP/bin"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$TMP/plugin/"
+cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$ROOT/presentation" "$TMP/plugin/"
 cp -R "$ROOT/i18n" "$ROOT/assets" "$TMP/plugin/"
 for name in get-provider-usage get-provider-health get-local-analytics get-claude-usage get-9router-analytics get-pi-analytics get-hermes-analytics get-usage-history get-history-stats get-exchange-rates record-usage-history; do
     printf '#!/bin/bash\nprintf '\''{"providers":[],"error":"fixture"}\\n'\''\n' > "$TMP/plugin/providers/$name"
@@ -89,6 +89,27 @@ SH
 chmod +x "$TMP/plugin/providers/get-provider-health"
 printf '#!/bin/bash\nexit 1\n' > "$TMP/bin/curl"
 chmod +x "$TMP/bin/curl" "$TMP/plugin/providers/get-exchange-rates"
+if [[ "${AIOC_TEST_POINTER:-0}" == 1 ]]; then
+    cp "$ROOT/tests/settings-window.qml" "$TMP/window.qml"
+    captures="${AIOC_CAPTURE_DIR:-$TMP/captures}"
+    mkdir -p "$captures"
+    env -i HOME="$TMP/home" PATH="$TMP/bin:$PATH" LANG=en_US.UTF-8 AIOC_TEST_PLUGIN_DIR="$TMP/plugin" \
+        XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+        QT_QPA_PLATFORM=wayland QML_XHR_ALLOW_FILE_READ=1 QML_IMPORT_PATH="$IMPORTS" AIOC_CAPTURE_DIR="$captures" \
+        timeout 40 qs --no-color -p "$TMP/window.qml" >"$TMP/window.log" 2>&1 || {
+            tail -40 "$TMP/window.log" >&2
+            exit 1
+        }
+    if ! grep -q SETTINGS_E2E_OK "$TMP/window.log" || grep -Ei 'E2E FAIL|TypeError|ReferenceError|binding loop|Unable to assign|Cannot assign|will not function' "$TMP/window.log"; then
+        tail -40 "$TMP/window.log" >&2
+        exit 1
+    fi
+    grep SETTINGS_E2E_OK "$TMP/window.log"
+    python3 "$ROOT/tests/check-settings-render.py" "$captures"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        grep SETTINGS_E2E_OK "$TMP/window.log" >> "$GITHUB_STEP_SUMMARY"
+    fi
+fi
 cat > "$TMP/shell.qml" <<'QML'
 import QtQuick
 import Quickshell

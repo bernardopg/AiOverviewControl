@@ -15,6 +15,8 @@ import qs.DCommon.Widgets
 FloatingWindow {
     id: win
 
+    property var settingsService: PluginService
+    readonly property alias page: settingsPage.item
     property string pluginVersion: ""
     // Label of the header action under the cursor, shown in the subtitle.
     property string hoveredAction: ""
@@ -33,6 +35,7 @@ FloatingWindow {
     function activate() {
         visible = true;
         settingsFlick.contentY = 0;
+        if (page) page.runHealth();
     }
 
     function showAbout() {
@@ -86,7 +89,7 @@ FloatingWindow {
         color: linkMouse.containsMouse ? Theme.withAlpha(accent, 0.14) : Theme.withAlpha(Theme.surfaceText, 0.04)
         border.width: 1
         border.color: Theme.withAlpha(linkMouse.containsMouse ? accent : Theme.surfaceText, linkMouse.containsMouse ? 0.32 : 0.08)
-        Behavior on color { ColorAnimation { duration: 160 } }
+        Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 160 } }
 
         RowLayout {
             anchors.fill: parent
@@ -145,13 +148,18 @@ FloatingWindow {
     }
 
     Item {
-        anchors.fill: parent
+        objectName: "settings-frame"
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
         anchors.margins: Theme.spacingL
-        anchors.rightMargin: 4
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: win.gutter / 2
+        width: Math.min(900, parent.width - Theme.spacingL - 4)
 
         // Same brand card as the popout header.
         StyledRect {
             id: windowHeader
+            objectName: "settings-window-header"
             width: parent.width - win.gutter
             height: 68
             radius: Theme.cornerRadius + 4
@@ -260,8 +268,18 @@ FloatingWindow {
             }
         }
 
+        Shortcut {
+            sequence: StandardKey.Find
+            enabled: win.visible && !!win.page
+            onActivated: {
+                settingsFlick.contentY = 0;
+                win.page.focusSearch();
+            }
+        }
+
         Flickable {
             id: settingsFlick
+            objectName: "settings-scroll"
             anchors.top: windowHeader.bottom
             anchors.topMargin: Theme.spacingM
             // DToggle rows bleed spacingM left to align their text; widen
@@ -272,7 +290,7 @@ FloatingWindow {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             contentWidth: width
-            contentHeight: settingsPage.implicitHeight + Theme.spacingL
+            contentHeight: settingsPage.implicitHeight + Theme.spacingL + peek.buttonSize
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
@@ -285,7 +303,7 @@ FloatingWindow {
                     implicitWidth: 6
                     radius: width / 2
                     color: Theme.withAlpha(Theme.surfaceText, settingsScroll.pressed ? 0.5 : (settingsScroll.hovered ? 0.34 : 0.2))
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 150 } }
                 }
             }
 
@@ -295,10 +313,39 @@ FloatingWindow {
                 x: Theme.spacingM
                 width: settingsFlick.width - Theme.spacingM - win.gutter
                 Component.onCompleted: setSource(Qt.resolvedUrl("AiOverviewControlSettings.qml"), {
-                    pluginService: PluginService,
+                    pluginService: win.settingsService,
+                    hostVisible: Qt.binding(() => win.visible),
                     showBrand: false
                 })
             }
+        }
+
+        // Keep the preview reachable without moving the user's scroll position.
+        DActionButton {
+            id: peek
+            objectName: "preview-peek"
+            anchors.right: settingsFlick.right
+            anchors.rightMargin: win.gutter + Theme.spacingS
+            anchors.bottom: settingsFlick.bottom
+            anchors.bottomMargin: Theme.spacingS
+            visible: settingsFlick.contentY > 240 && !!win.page
+            property bool opened: false
+            onVisibleChanged: if (!visible) opened = false
+            iconName: opened ? "close" : "visibility"
+            tooltipText: win.t("settings.preview.title", "Live preview")
+            backgroundColor: Theme.surfaceContainerHighest
+            iconColor: Theme.primary
+            buttonSize: 36
+            onClicked: opened = !opened
+        }
+        Loader {
+            anchors.left: windowHeader.left
+            anchors.right: windowHeader.right
+            anchors.bottom: peek.top
+            anchors.bottomMargin: Theme.spacingS
+            objectName: "peek-loader"
+            active: win.visible && peek.visible && peek.opened
+            sourceComponent: win.page ? win.page.previewComponent : null
         }
     }
 

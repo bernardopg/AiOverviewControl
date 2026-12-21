@@ -15,6 +15,7 @@ PopoutComponent {
             id: popout
             required property var controller
             readonly property var root: controller
+            readonly property bool animate: !SettingsData.reduceMotion && !!parentPopout && parentPopout.shouldBeVisible
             function t(key, fallback, args) { return controller.t(key, fallback, args); }
             function scrollToProvider(providerId) {
                 for (let i = 0; i < providerCardsRepeater.count; i++) {
@@ -33,7 +34,7 @@ PopoutComponent {
                 id: scrollFocusAnim
                 target: contentFlick
                 property: "contentY"
-                duration: 360
+                duration: SettingsData.reduceMotion ? 0 : 360
                 easing.type: Easing.OutCubic
             }
 
@@ -203,13 +204,13 @@ PopoutComponent {
                                             target: headerStatusText
                                             property: "opacity"
                                             to: 0
-                                            duration: 90
+                                            duration: SettingsData.reduceMotion ? 0 : 90
                                         }
                                         NumberAnimation {
                                             target: headerStatusText
                                             property: "y"
                                             to: 6
-                                            duration: 90
+                                            duration: SettingsData.reduceMotion ? 0 : 90
                                             easing.type: Easing.InQuad
                                         }
                                     }
@@ -228,13 +229,13 @@ PopoutComponent {
                                             target: headerStatusText
                                             property: "opacity"
                                             to: 1
-                                            duration: 140
+                                            duration: SettingsData.reduceMotion ? 0 : 140
                                         }
                                         NumberAnimation {
                                             target: headerStatusText
                                             property: "y"
                                             to: 0
-                                            duration: 140
+                                            duration: SettingsData.reduceMotion ? 0 : 140
                                             easing.type: Easing.OutQuad
                                         }
                                     }
@@ -359,12 +360,12 @@ PopoutComponent {
                             opacity: (contentScrollBar.active || contentScrollBar.policy === ScrollBar.AlwaysOn || contentScrollBar.hovered) ? 1 : 0
                             Behavior on color {
                                 ColorAnimation {
-                                    duration: 150
+                                    duration: SettingsData.reduceMotion ? 0 : 150
                                 }
                             }
                             Behavior on opacity {
                                 NumberAnimation {
-                                    duration: 220
+                                    duration: SettingsData.reduceMotion ? 0 : 220
                                     easing.type: Easing.OutCubic
                                 }
                             }
@@ -376,7 +377,7 @@ PopoutComponent {
                             opacity: contentScrollBar.hovered || contentScrollBar.pressed ? 1 : 0
                             Behavior on opacity {
                                 NumberAnimation {
-                                    duration: 220
+                                    duration: SettingsData.reduceMotion ? 0 : 220
                                 }
                             }
                         }
@@ -409,7 +410,7 @@ PopoutComponent {
                                 color: Theme.primary
 
                                 SequentialAnimation on x {
-                                    running: root.isLoading
+                                    running: popout.animate && root.isLoading
                                     loops: Animation.Infinite
                                     NumberAnimation {
                                         from: -loadRunner.width
@@ -458,7 +459,8 @@ PopoutComponent {
                                 radius: width / 2
                                 y: -height * 0.55
                                 color: Theme.withAlpha(root.heroAccent, 0.09)
-                                layer.enabled: true
+                                visible: popout.animate
+                                layer.enabled: visible
                                 layer.effect: MultiEffect {
                                     blurEnabled: true
                                     blur: 1.0
@@ -466,14 +468,14 @@ PopoutComponent {
                                 }
                                 Behavior on color {
                                     ColorAnimation {
-                                        duration: 600
+                                        duration: SettingsData.reduceMotion ? 0 : 600
                                     }
                                 }
 
                                 SequentialAnimation on x {
                                     // Only burn cycles while the popout is actually on screen;
                                     // parentPopout is injected by PluginPopout's Loader.
-                                    running: popout.parentPopout ? popout.parentPopout.shouldBeVisible : false
+                                    running: popout.animate
                                     loops: Animation.Infinite
                                     NumberAnimation {
                                         from: -heroGlow.width * 0.3
@@ -503,14 +505,14 @@ PopoutComponent {
                                     target: heroCard
                                     property: "opacity"
                                     to: 1
-                                    duration: 380
+                                    duration: SettingsData.reduceMotion ? 0 : 380
                                     easing.type: Easing.OutCubic
                                 }
                                 NumberAnimation {
                                     target: heroShift
                                     property: "y"
                                     to: 0
-                                    duration: 480
+                                    duration: SettingsData.reduceMotion ? 0 : 480
                                     easing.type: Easing.OutCubic
                                 }
                             }
@@ -547,12 +549,12 @@ PopoutComponent {
                                             color: Theme.withAlpha(root.heroAccent, 0.14)
                                             Behavior on color {
                                                 ColorAnimation {
-                                                    duration: 400
+                                                    duration: SettingsData.reduceMotion ? 0 : 400
                                                 }
                                             }
 
                                             SequentialAnimation on scale {
-                                                running: root.isLoading
+                                                running: popout.animate && root.isLoading
                                                 loops: Animation.Infinite
                                                 alwaysRunToEnd: true
                                                 NumberAnimation {
@@ -609,7 +611,7 @@ PopoutComponent {
                                                 color: root.hasError ? Theme.warning : (root.hasProviderData ? Theme.success : Theme.surfaceVariantText)
 
                                                 SequentialAnimation on opacity {
-                                                    running: root.isLoading
+                                                    running: popout.animate && root.isLoading
                                                     loops: Animation.Infinite
                                                     NumberAnimation {
                                                         from: 1
@@ -703,7 +705,7 @@ PopoutComponent {
                                             opacity: heroBarsJump.hovered ? 0.82 : 1
                                             Behavior on opacity {
                                                 NumberAnimation {
-                                                    duration: 120
+                                                    duration: SettingsData.reduceMotion ? 0 : 120
                                                 }
                                             }
 
@@ -1123,19 +1125,19 @@ PopoutComponent {
 
         Behavior on color {
             ColorAnimation {
-                duration: 140
+                duration: SettingsData.reduceMotion ? 0 : 140
             }
         }
 
         Behavior on border.color {
             ColorAnimation {
-                duration: 140
+                duration: SettingsData.reduceMotion ? 0 : 140
             }
         }
 
         Behavior on scale {
             NumberAnimation {
-                duration: 140
+                duration: SettingsData.reduceMotion ? 0 : 140
             }
         }
 
@@ -2027,7 +2029,7 @@ PopoutComponent {
 
         Behavior on animatedPercent {
             NumberAnimation {
-                duration: 420
+                duration: SettingsData.reduceMotion ? 0 : 420
                 easing.type: Easing.OutCubic
             }
         }
@@ -2094,7 +2096,7 @@ PopoutComponent {
         NumberAnimation on reveal {
             from: 0
             to: 1
-            duration: 700
+            duration: SettingsData.reduceMotion ? 0 : 700
             easing.type: Easing.OutCubic
         }
         onRevealChanged: sparkCanvas.requestPaint()
@@ -2254,7 +2256,7 @@ PopoutComponent {
             opacity: statMouse.containsMouse ? 0.8 : 1
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 120
+                    duration: SettingsData.reduceMotion ? 0 : 120
                 }
             }
 
@@ -2268,7 +2270,7 @@ PopoutComponent {
                 anchors.verticalCenter: parent.verticalCenter
                 Behavior on color {
                     ColorAnimation {
-                        duration: 300
+                        duration: SettingsData.reduceMotion ? 0 : 300
                     }
                 }
 
@@ -2306,14 +2308,14 @@ PopoutComponent {
                             target: statValueText
                             property: "scale"
                             to: 1.12
-                            duration: 110
+                            duration: SettingsData.reduceMotion ? 0 : 110
                             easing.type: Easing.OutQuad
                         }
                         NumberAnimation {
                             target: statValueText
                             property: "scale"
                             to: 1.0
-                            duration: 260
+                            duration: SettingsData.reduceMotion ? 0 : 260
                             easing.type: Easing.OutBack
                         }
                     }
@@ -2369,7 +2371,7 @@ PopoutComponent {
         }
         ToolTip.visible: usageBar.paceHovered && usageBar.paceText.length > 0
         ToolTip.delay: 400
-        ToolTip.text: usageBar.paceText
+        ToolTip.text: usageBar.paceText + "\n" + root.t("settings.pace_help", "The vertical line marks the share of quota expected at an even pace. The flame warns that usage may reach the limit before reset.")
 
         Row {
             width: parent.width
@@ -2405,7 +2407,7 @@ PopoutComponent {
                     color: usageBar.accentColor
                     Behavior on color {
                         ColorAnimation {
-                            duration: 300
+                            duration: SettingsData.reduceMotion ? 0 : 300
                         }
                     }
                     font.pixelSize: Theme.fontSizeSmall + 1
@@ -2430,7 +2432,8 @@ PopoutComponent {
                 Rectangle {
                     id: usageFill
                     property bool grown: false
-                    width: grown ? Math.max(3, Math.min(1, usageBar.displayPercent / 100) * parent.width) : 0
+                    objectName: "usage-fill"
+                    width: grown && usageBar.displayPercent > 0 ? Math.max(1, Math.min(1, usageBar.displayPercent / 100) * parent.width) : 0
                     height: parent.height
                     radius: parent.radius
                     gradient: Gradient {
@@ -2448,7 +2451,7 @@ PopoutComponent {
 
                     Behavior on width {
                         NumberAnimation {
-                            duration: 520
+                            duration: SettingsData.reduceMotion ? 0 : 520
                             easing.type: Easing.OutCubic
                         }
                     }
@@ -2476,12 +2479,12 @@ PopoutComponent {
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: 320
+                        duration: SettingsData.reduceMotion ? 0 : 320
                     }
                 }
                 Behavior on x {
                     NumberAnimation {
-                        duration: 520
+                        duration: SettingsData.reduceMotion ? 0 : 520
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -2561,7 +2564,7 @@ PopoutComponent {
                         color: Theme.withAlpha(barSlot.barAccent, barSlot.hovered ? 0.1 : 0.05)
                         Behavior on color {
                             ColorAnimation {
-                                duration: 160
+                                duration: SettingsData.reduceMotion ? 0 : 160
                             }
                         }
                     }
@@ -2570,7 +2573,7 @@ PopoutComponent {
                         id: barFill
                         anchors.bottom: parent.bottom
                         width: parent.width
-                        height: barSlot.grown ? Math.max(3, barSlot.ratio * parent.height) : 0
+                        height: barSlot.grown && barSlot.ratio > 0 ? Math.max(1, barSlot.ratio * parent.height) : 0
                         topLeftRadius: Math.min(barSlot.cap, height / 2)
                         topRightRadius: Math.min(barSlot.cap, height / 2)
                         gradient: Gradient {
@@ -2609,12 +2612,12 @@ PopoutComponent {
 
                         Behavior on opacity {
                             NumberAnimation {
-                                duration: 160
+                                duration: SettingsData.reduceMotion ? 0 : 160
                             }
                         }
                         Behavior on y {
                             NumberAnimation {
-                                duration: 200
+                                duration: SettingsData.reduceMotion ? 0 : 200
                                 easing.type: Easing.OutCubic
                             }
                         }
@@ -2887,24 +2890,24 @@ PopoutComponent {
             // card expands or collapses.
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 160
+                    duration: SettingsData.reduceMotion ? 0 : 160
                 }
             }
         }
 
         Behavior on color {
             ColorAnimation {
-                duration: 180
+                duration: SettingsData.reduceMotion ? 0 : 180
             }
         }
         Behavior on border.color {
             ColorAnimation {
-                duration: 180
+                duration: SettingsData.reduceMotion ? 0 : 180
             }
         }
         Behavior on implicitHeight {
             NumberAnimation {
-                duration: 220
+                duration: SettingsData.reduceMotion ? 0 : 220
                 easing.type: Easing.OutCubic
             }
         }
@@ -3025,7 +3028,9 @@ PopoutComponent {
 
                     StyledText {
                         width: parent.width
-                        text: root.providerSubtitle(card.provider)
+                        // The source chip and the first usage row already carry these details.
+                        visible: !!card.provider.error || !card.windows.length || !card.windows[0].data.resetsAt || !!card.windows[0].data.displayValue
+                        text: visible ? root.providerSubtitle(card.provider) : ""
                         color: card.provider.error ? Theme.withAlpha(Theme.error, 0.92) : Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeSmall - 1
                         maximumLineCount: card.provider.error ? (expanded ? 3 : 2) : (expanded ? 2 : 1)
@@ -3575,7 +3580,7 @@ PopoutComponent {
 
                                             Behavior on width {
                                                 NumberAnimation {
-                                                    duration: 300
+                                                    duration: SettingsData.reduceMotion ? 0 : 300
                                                     easing.type: Easing.OutCubic
                                                 }
                                             }
@@ -3993,7 +3998,7 @@ PopoutComponent {
 
                                             Behavior on width {
                                                 NumberAnimation {
-                                                    duration: 300
+                                                    duration: SettingsData.reduceMotion ? 0 : 300
                                                     easing.type: Easing.OutCubic
                                                 }
                                             }
@@ -4426,7 +4431,7 @@ PopoutComponent {
 
                                             Behavior on width {
                                                 NumberAnimation {
-                                                    duration: 300
+                                                    duration: SettingsData.reduceMotion ? 0 : 300
                                                     easing.type: Easing.OutCubic
                                                 }
                                             }

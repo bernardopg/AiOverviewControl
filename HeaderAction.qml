@@ -42,29 +42,29 @@ Rectangle {
 
     Behavior on topLeftRadius {
         NumberAnimation {
-            duration: 420
+            duration: SettingsData.reduceMotion ? 0 : 420
             easing.type: Easing.OutExpo
         }
     }
     Behavior on topRightRadius {
         NumberAnimation {
-            duration: 420
+            duration: SettingsData.reduceMotion ? 0 : 420
             easing.type: Easing.OutExpo
         }
     }
     Behavior on color {
         ColorAnimation {
-            duration: 160
+            duration: SettingsData.reduceMotion ? 0 : 160
         }
     }
     Behavior on border.color {
         ColorAnimation {
-            duration: 160
+            duration: SettingsData.reduceMotion ? 0 : 160
         }
     }
     Behavior on scale {
         NumberAnimation {
-            duration: 180
+            duration: SettingsData.reduceMotion ? 0 : 180
             easing.type: Easing.OutBack
         }
     }
@@ -86,13 +86,13 @@ Rectangle {
 
         Behavior on color {
             ColorAnimation {
-                duration: 160
+                duration: SettingsData.reduceMotion ? 0 : 160
             }
         }
         Behavior on rotation {
             enabled: !action.spinning
             NumberAnimation {
-                duration: 360
+                duration: SettingsData.reduceMotion ? 0 : 360
                 easing.type: Easing.OutBack
             }
         }
@@ -102,7 +102,7 @@ Rectangle {
             to: 360
             duration: 900
             loops: Animation.Infinite
-            running: action.spinning
+            running: visible && action.spinning && !SettingsData.reduceMotion
         }
     }
 

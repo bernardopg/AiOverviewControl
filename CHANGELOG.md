@@ -6,7 +6,16 @@
 
 - **Reset time** in **Settings → Bar pill** shows a countdown beside each quota or a thin line for elapsed time below it. Both options work on horizontal and vertical bars, with a live preview. The default is off. Thanks to [@guidi-injenia](https://github.com/guidi-injenia) for the suggestion in [#161](https://github.com/bernardopg/AiOverviewControl/issues/161).
 
+- Search translated settings and jump to any section. The standalone window offers a floating preview while you scroll. Diagnostics now run one selected check at a time with a local pass/fail result.
+
+### Fixed
+
+- The preview follows the bar's automatic selection, shows every vertical entry in a scrollable strip and uses the same reset rounding. Empty quotas draw no fill, the 9Router icon keeps its numeral and the dashboard explains its pace markers.
+- Closed settings windows stop polling history. Bulk section changes avoid repeated layout animations, and the plugin respects reduced motion. Checkout installation includes both shared presentation directories.
+
 ### CI
+
+- Exercise the settings window with pointer and keyboard events, check seven rendered states and report animation timings separately from shell statement coverage.
 
 - Updated github/codeql-action/upload-sarif to 4.39.6 for the Scorecard workflow.
 

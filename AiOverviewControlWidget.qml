@@ -9,6 +9,7 @@ import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
 import "bar"
+import "presentation/Quota.js" as Quota
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
 import "accounts/AntigravityAccounts.js" as AntigravityAccounts
@@ -275,50 +276,8 @@ PluginComponent {
     // empty slots are discarded so a typo can never blank the bar.
     readonly property var barWindowOverrideMap: BarWindows.parseOverrides(barWindowOverrides, id => notificationProviderId(id))
 
-    readonly property var pillDisplayProviders: {
-        if (pillMode === "top") {
-            // Single most-critical provider: highest displayed usage wins.
-            // pillPercentFor honors barWindowOverrides, so "top" ranks by the
-            // exact number the user sees in the bar.
-            let best = null;
-            let bestPercent = -1;
-            for (let i = 0; i < successfulProviders.length; i++) {
-                const percent = pillPercentFor(successfulProviders[i]);
-                if (percent > bestPercent) {
-                    bestPercent = percent;
-                    best = successfulProviders[i];
-                }
-            }
-            return best ? [best] : [];
-        }
-        if (pillMode === "custom") {
-            const ids = pillProviders.split(",");
-            const result = [];
-            for (let i = 0; i < ids.length; i++) {
-                const id = ids[i].trim().toLowerCase();
-                if (id.length === 0)
-                    continue;
-                for (let j = 0; j < providers.length; j++) {
-                    if (providers[j] && providers[j].provider === id && !providers[j].error) {
-                        result.push(providers[j]);
-                        break;
-                    }
-                }
-            }
-            // Custom mode is strict: never widen the pill by silently falling
-            // back to every successful provider when the chosen subset has no
-            // current data.
-            return result;
-        }
-        // auto: show all with usedPercent > 0, else all successful
-        const active = [];
-        for (let i = 0; i < successfulProviders.length; i++) {
-            if (pillPercentFor(successfulProviders[i]) > 0) {
-                active.push(successfulProviders[i]);
-            }
-        }
-        return active.length > 0 ? active : successfulProviders;
-    }
+    readonly property var pillDisplayProviders: Quota.select(pillMode, successfulProviders,
+        pillProviders.split(","), item => item.provider, item => pillPercentFor(item))
 
     readonly property var providerData: {
         for (let i = 0; i < pinnedProviders.length; i++) {
@@ -599,14 +558,14 @@ PluginComponent {
     }
 
     function formatTimeUntil(isoDate) {
-        if (!isoDate) {
-            return "";
-        }
-        const diff = new Date(isoDate).getTime() - Date.now();
-        if (diff <= 0) {
-            return t("time.now", "now");
-        }
-        return formatMinutes(Math.floor(diff / 60000));
+        staleTickMs;
+        const left = Quota.remaining(isoDate, Date.now());
+        if (left === null) return "";
+        if (left === 0) return t("time.now", "now");
+        const parts = Quota.units(left);
+        if (parts.d !== undefined) return t("time.days_hours", "{d}d {h}h", parts);
+        if (parts.h !== undefined) return t("time.hours_minutes", "{h}h {m}m", parts);
+        return t("time.minutes", "{m}m", parts);
     }
 
     // Presentation only: ranking, warnings, notifications and history use consumption.
@@ -2536,7 +2495,7 @@ PluginComponent {
         interval: 10000
         running: root.binaryReady
         repeat: true
-        onTriggered: root.staleTickMs = Date.now()
+        onTriggered: root.staleTickMs++
     }
 
     // ── In-popout navigation ──────────────────────────────────────────────────
@@ -2577,7 +2536,7 @@ PluginComponent {
         // Wait out the card's implicitHeight expand/collapse animation (220ms)
         // so positions are settled before we measure and scroll.
         id: scrollFocusTimer
-        interval: 260
+        interval: SettingsData.reduceMotion ? 1 : 260
         repeat: false
         onTriggered: {
             const id = root.pendingScrollProviderId;
