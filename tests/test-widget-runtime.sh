@@ -31,7 +31,7 @@ pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/plugin/providers" "$TMP/home" "$TMP/bin"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$TMP/plugin/"
+cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$ROOT/presentation" "$TMP/plugin/"
 cp -R "$ROOT/i18n" "$ROOT/assets" "$TMP/plugin/"
 for name in get-provider-usage get-provider-health get-local-analytics get-claude-usage get-9router-analytics get-pi-analytics get-hermes-analytics get-usage-history get-history-stats get-exchange-rates record-usage-history; do
     printf '#!/bin/bash\nprintf '\''{"providers":[],"error":"fixture"}\\n'\''\n' > "$TMP/plugin/providers/$name"
@@ -43,6 +43,12 @@ printf '{"base":"USD","currency":"%s","rate":5,"date":"2026-09-29","stale":false
 SH
 cat > "$TMP/plugin/providers/get-provider-usage" <<'SH'
 #!/usr/bin/env bash
+if [[ "${AIOC_WINDOW_FIXTURE:-}" == 1 ]]; then
+    [[ "$1" == codex,claude,deepseek,t3code && "$AIOC_HISTORY_MAX" == 10000
+       && "$AIOC_OPENROUTER_VIEW" == account && "$AIOC_CLAUDE_PROFILES" == '{}' && "$AIOC_ANTIGRAVITY_ACCOUNTS" == '{}' ]] || exit 2
+    printf '[{"provider":"codex","usage":{"primary":{"usedPercent":15}}}]\n'
+    exit
+fi
 if [[ "${1:-}" == claude-work* ]]; then
     # The widget must transmit literal profile definitions and retention through
     # both refresh and retry processes, not only through direct adapter tests.
@@ -89,6 +95,41 @@ SH
 chmod +x "$TMP/plugin/providers/get-provider-health"
 printf '#!/bin/bash\nexit 1\n' > "$TMP/bin/curl"
 chmod +x "$TMP/bin/curl" "$TMP/plugin/providers/get-exchange-rates"
+if [[ "${AIOC_TEST_POINTER:-0}" == 1 ]]; then
+    cat > "$TMP/plugin/providers/get-codex-usage" <<'SH'
+#!/usr/bin/env bash
+echo '{"error":"private-fixture-message"}'
+SH
+    chmod +x "$TMP/plugin/providers/get-codex-usage"
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" bash "$ROOT/tests/provider-e2e.sh" "$IMPORTS"
+    cp "$ROOT/tests/settings-window.qml" "$TMP/window.qml"
+    captures="${AIOC_CAPTURE_DIR:-$TMP/captures}"
+    mkdir -p "$captures"
+    mkdir -p "$TMP/home/.config/dms"
+    cat > "$TMP/home/.config/dms/plugin_settings.json" <<'JSON'
+{"aiOverviewControl":{"providerLogoColor":"#112233", "pillProviders":"codex,claude", "openrouterView":"account", "historyRetention":"10000", "providerSelection":"codex,claude,deepseek,t3code", "barWindowOverrides":"codex:all,claude:all"}}
+JSON
+    for restart in 0 1; do
+        marker=SETTINGS_E2E_OK
+        if [[ "$restart" == 1 ]]; then marker=SETTINGS_RESTART_OK; fi
+        env -i AIOC_RESTART="$restart" HOME="$TMP/home" PATH="$TMP/bin:$PATH" LANG=en_US.UTF-8 AIOC_TEST_PLUGIN_DIR="$TMP/plugin" \
+            XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+            QT_QPA_PLATFORM=wayland QML_XHR_ALLOW_FILE_READ=1 QML_IMPORT_PATH="$IMPORTS" AIOC_CAPTURE_DIR="$captures" AIOC_WINDOW_FIXTURE=1 \
+            timeout 90 qs --no-color -p "$TMP/window.qml" >"$TMP/window-$restart.log" 2>&1 || {
+                tail -40 "$TMP/window-$restart.log" >&2
+                exit 1
+            }
+        if ! grep -q "$marker" "$TMP/window-$restart.log" || grep -Ei 'private-fixture-message|E2E FAIL|TypeError|ReferenceError|binding loop|Unable to assign|Cannot assign|will not function' "$TMP/window-$restart.log"; then
+            tail -40 "$TMP/window-$restart.log" >&2
+            exit 1
+        fi
+        grep "$marker" "$TMP/window-$restart.log"
+    done
+    python3 "$ROOT/tests/check-settings-render.py" "$captures"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        grep -hE "SETTINGS_(E2E|RESTART)_OK" "$TMP"/window-*.log >> "$GITHUB_STEP_SUMMARY"
+    fi
+fi
 cat > "$TMP/shell.qml" <<'QML'
 import QtQuick
 import Quickshell
@@ -97,6 +138,8 @@ import "plugin" as Plugin
 ShellRoot {
     id: root
     property int step: 0
+    property int chartPaints: 0
+    NumberAnimation { id: replay; property: "reveal"; from: 0; to: 1; duration: 700 }
     property bool pointerTest: Quickshell.env("AIOC_TEST_POINTER") === "1"
     property real dragScrollY: 0
     property bool paceHeroShown: false
@@ -214,6 +257,29 @@ ShellRoot {
                     || !Qt.colorEqual(settings.previewWindowColor(reading), widget.usageWindowColor(reading))
                     || settings.previewUsage("ori").primary.hasLimit !== false) {
                     console.error("SMOKE FAIL: plain reading windows"); return;
+                }
+                // The amount and the usage scale are independent. Exercise the
+                // actual snapshot writer and the same reader used by both sizes.
+                widget.providers = [
+                    {provider: "openrouter", usage: {primary: capped}},
+                    {provider: "opencode-console", usage: {primary: Object.assign({}, capped, {usedPercent: 62, displayValue: "$19.00"})}},
+                    {provider: "deepseek", usage: {primary: plain}},
+                    {provider: "t3code", usage: {primary: reading}},
+                    {provider: "codex", usage: {primary: budget}}
+                ];
+                const snapshot = widget.dashSnapshot();
+                for (const provider of widget.providers) {
+                    const item = snapshot.items.find(i => i.id === provider.provider);
+                    const window = provider.usage.primary;
+                    if (!item || dashCard.itemValue(item) !== widget.pillText(provider)
+                        || dashCard.isPlainReading(item) !== widget.isPlainReading(window)
+                        || item.percent !== window.usedPercent
+                        || (!widget.isPlainReading(window) && !Qt.colorEqual(dashCard.itemColor(item), dashCard.usageColor(item.percent)))) {
+                        console.error("SMOKE FAIL: Dash balance mismatch", provider.provider); return;
+                    }
+                }
+                if (!dashCard.isPlainReading({balance: "$2.00", percent: 0})) {
+                    console.error("SMOKE FAIL: legacy Dash snapshot"); return;
                 }
                 // Pace: 2 h into a 5 h window, 25% used is under the 40%
                 // even line (tick, no flame); a 60% tertiary window is
@@ -974,8 +1040,32 @@ ShellRoot {
                 // put a Codex card back for the IPC focus check below.
                 widget.providers = [{provider: "codex", usage: {primary: {usedPercent: 25, windowMinutes: 300}}}];
                 settings.resetToDefaults();
-                console.warn("FULL_UI_SMOKE_OK");
+                if (root.pointerTest) {
+                    widget.usageHistory = {codex: [1, 12, 8, 14, 23, 18]};
+                    widget.focusedProviderId = "codex";
+                    scene.visible = true;
+                }
                 root.step = 26;
+            } else if (root.step === 26) {
+                if (root.pointerTest) {
+                    const canvas = input.findChild(widget.dashboardView, "history-codex-canvas");
+                    const chart = input.findChild(widget.dashboardView, "history-codex");
+                    if (!canvas || !chart || !chart.visible || chart.width <= 0) {
+                        console.error("SMOKE FAIL: missing visible history chart"); return;
+                    }
+                    canvas.painted.connect(() => root.chartPaints++);
+                    chart.reveal = 0;
+                    replay.target = chart;
+                    replay.start();
+                }
+                root.step = 27;
+            } else if (root.step === 27) {
+                if (root.pointerTest && (replay.target.reveal !== 1 || root.chartPaints < 1 || root.chartPaints > 5)) {
+                    console.error("SMOKE FAIL: history reveal paints", root.chartPaints); return;
+                }
+                scene.visible = false;
+                console.warn("FULL_UI_SMOKE_OK", "chart paints", root.chartPaints);
+                root.step = 28;
             }
         }
     }

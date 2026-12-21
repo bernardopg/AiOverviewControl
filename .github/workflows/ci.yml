@@ -82,7 +82,7 @@ jobs:
         # Retried: a single flaky Arch mirror read otherwise fails the job.
         run: |
           for attempt in 1 2 3; do
-            pacman -Syu --noconfirm git jq python quickshell sway && exit 0
+            pacman -Syu --noconfirm git jq python python-pillow quickshell sway sqlite && exit 0
             sleep $((attempt * 10))
           done
           exit 1
@@ -209,7 +209,7 @@ jobs:
         run: |
           jq --exit-status . plugin.json >/dev/null
           VERSION="$(jq -r '.version' plugin.json)"
-          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
+          echo "$VERSION" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null || {
             echo "::error::plugin.json version '${VERSION}' is not semver (expected X.Y.Z)" >&2
             exit 1
           }
@@ -477,12 +477,12 @@ jobs:
           # get-claude-usage emits KEY=VALUE pairs (sourced by QML widget, not JSON)
           OUT="$(HOME=/tmp providers/get-claude-usage 2>/dev/null || true)"
           # Must contain at least SUBSCRIPTION_TYPE and WEEK_TOKENS keys
-          echo "$OUT" | grep -qE '^SUBSCRIPTION_TYPE=' || {
+          echo "$OUT" | grep -E '^SUBSCRIPTION_TYPE=' >/dev/null || {
             echo "::error::get-claude-usage did not emit SUBSCRIPTION_TYPE key"
             echo "Output was: ${OUT}"
             exit 1
           }
-          echo "$OUT" | grep -qE '^WEEK_TOKENS=' || {
+          echo "$OUT" | grep -E '^WEEK_TOKENS=' >/dev/null || {
             echo "::error::get-claude-usage did not emit WEEK_TOKENS key"
             exit 1
           }
@@ -985,7 +985,7 @@ jobs:
         env:
           QMLLINT_BIN: ${{ steps.qmllint.outputs.bin }}
         run: |
-          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./bar/*.qml
+          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./bar/*.qml ./tests/settings-window.qml ./tests/provider-e2e.qml
 
       - name: No hardcoded install path in QML
         run: |

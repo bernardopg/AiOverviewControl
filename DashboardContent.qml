@@ -15,6 +15,7 @@ PopoutComponent {
             id: popout
             required property var controller
             readonly property var root: controller
+            readonly property bool animate: !SettingsData.reduceMotion && !!parentPopout && parentPopout.shouldBeVisible
             function t(key, fallback, args) { return controller.t(key, fallback, args); }
             function scrollToProvider(providerId) {
                 for (let i = 0; i < providerCardsRepeater.count; i++) {
@@ -33,7 +34,7 @@ PopoutComponent {
                 id: scrollFocusAnim
                 target: contentFlick
                 property: "contentY"
-                duration: 360
+                duration: SettingsData.reduceMotion ? 0 : 360
                 easing.type: Easing.OutCubic
             }
 
@@ -203,13 +204,13 @@ PopoutComponent {
                                             target: headerStatusText
                                             property: "opacity"
                                             to: 0
-                                            duration: 90
+                                            duration: SettingsData.reduceMotion ? 0 : 90
                                         }
                                         NumberAnimation {
                                             target: headerStatusText
                                             property: "y"
                                             to: 6
-                                            duration: 90
+                                            duration: SettingsData.reduceMotion ? 0 : 90
                                             easing.type: Easing.InQuad
                                         }
                                     }
@@ -228,13 +229,13 @@ PopoutComponent {
                                             target: headerStatusText
                                             property: "opacity"
                                             to: 1
-                                            duration: 140
+                                            duration: SettingsData.reduceMotion ? 0 : 140
                                         }
                                         NumberAnimation {
                                             target: headerStatusText
                                             property: "y"
                                             to: 0
-                                            duration: 140
+                                            duration: SettingsData.reduceMotion ? 0 : 140
                                             easing.type: Easing.OutQuad
                                         }
                                     }
@@ -319,7 +320,8 @@ PopoutComponent {
 
             Item {
                 width: parent.width
-                implicitHeight: root.popoutHeight - brandHeader.height - Theme.spacingM - Theme.spacingXL
+                // A compositor can allocate less than the requested popout height.
+                implicitHeight: Math.max(0, Math.min(popout.height, root.popoutHeight) - brandHeader.height - Theme.spacingM - Theme.spacingXL)
 
                 ResetConfirmOverlay {
                     anchors.fill: parent
@@ -359,12 +361,12 @@ PopoutComponent {
                             opacity: (contentScrollBar.active || contentScrollBar.policy === ScrollBar.AlwaysOn || contentScrollBar.hovered) ? 1 : 0
                             Behavior on color {
                                 ColorAnimation {
-                                    duration: 150
+                                    duration: SettingsData.reduceMotion ? 0 : 150
                                 }
                             }
                             Behavior on opacity {
                                 NumberAnimation {
-                                    duration: 220
+                                    duration: SettingsData.reduceMotion ? 0 : 220
                                     easing.type: Easing.OutCubic
                                 }
                             }
@@ -376,7 +378,7 @@ PopoutComponent {
                             opacity: contentScrollBar.hovered || contentScrollBar.pressed ? 1 : 0
                             Behavior on opacity {
                                 NumberAnimation {
-                                    duration: 220
+                                    duration: SettingsData.reduceMotion ? 0 : 220
                                 }
                             }
                         }
@@ -409,7 +411,7 @@ PopoutComponent {
                                 color: Theme.primary
 
                                 SequentialAnimation on x {
-                                    running: root.isLoading
+                                    running: popout.animate && root.isLoading
                                     loops: Animation.Infinite
                                     NumberAnimation {
                                         from: -loadRunner.width
@@ -458,7 +460,8 @@ PopoutComponent {
                                 radius: width / 2
                                 y: -height * 0.55
                                 color: Theme.withAlpha(root.heroAccent, 0.09)
-                                layer.enabled: true
+                                visible: popout.animate
+                                layer.enabled: visible
                                 layer.effect: MultiEffect {
                                     blurEnabled: true
                                     blur: 1.0
@@ -466,22 +469,24 @@ PopoutComponent {
                                 }
                                 Behavior on color {
                                     ColorAnimation {
-                                        duration: 600
+                                        duration: SettingsData.reduceMotion ? 0 : 600
                                     }
                                 }
 
                                 SequentialAnimation on x {
                                     // Only burn cycles while the popout is actually on screen;
                                     // parentPopout is injected by PluginPopout's Loader.
-                                    running: popout.parentPopout ? popout.parentPopout.shouldBeVisible : false
+                                    running: popout.animate
                                     loops: Animation.Infinite
-                                    NumberAnimation {
+                                    XAnimator {
+                                        target: heroGlow
                                         from: -heroGlow.width * 0.3
                                         to: heroCard.width - heroGlow.width * 0.7
                                         duration: 14000
                                         easing.type: Easing.InOutSine
                                     }
-                                    NumberAnimation {
+                                    XAnimator {
+                                        target: heroGlow
                                         from: heroCard.width - heroGlow.width * 0.7
                                         to: -heroGlow.width * 0.3
                                         duration: 14000
@@ -503,14 +508,14 @@ PopoutComponent {
                                     target: heroCard
                                     property: "opacity"
                                     to: 1
-                                    duration: 380
+                                    duration: SettingsData.reduceMotion ? 0 : 380
                                     easing.type: Easing.OutCubic
                                 }
                                 NumberAnimation {
                                     target: heroShift
                                     property: "y"
                                     to: 0
-                                    duration: 480
+                                    duration: SettingsData.reduceMotion ? 0 : 480
                                     easing.type: Easing.OutCubic
                                 }
                             }
@@ -547,12 +552,12 @@ PopoutComponent {
                                             color: Theme.withAlpha(root.heroAccent, 0.14)
                                             Behavior on color {
                                                 ColorAnimation {
-                                                    duration: 400
+                                                    duration: SettingsData.reduceMotion ? 0 : 400
                                                 }
                                             }
 
                                             SequentialAnimation on scale {
-                                                running: root.isLoading
+                                                running: popout.animate && root.isLoading
                                                 loops: Animation.Infinite
                                                 alwaysRunToEnd: true
                                                 NumberAnimation {
@@ -609,7 +614,7 @@ PopoutComponent {
                                                 color: root.hasError ? Theme.warning : (root.hasProviderData ? Theme.success : Theme.surfaceVariantText)
 
                                                 SequentialAnimation on opacity {
-                                                    running: root.isLoading
+                                                    running: popout.animate && root.isLoading
                                                     loops: Animation.Infinite
                                                     NumberAnimation {
                                                         from: 1
@@ -703,7 +708,7 @@ PopoutComponent {
                                             opacity: heroBarsJump.hovered ? 0.82 : 1
                                             Behavior on opacity {
                                                 NumberAnimation {
-                                                    duration: 120
+                                                    duration: SettingsData.reduceMotion ? 0 : 120
                                                 }
                                             }
 
@@ -1123,19 +1128,19 @@ PopoutComponent {
 
         Behavior on color {
             ColorAnimation {
-                duration: 140
+                duration: SettingsData.reduceMotion ? 0 : 140
             }
         }
 
         Behavior on border.color {
             ColorAnimation {
-                duration: 140
+                duration: SettingsData.reduceMotion ? 0 : 140
             }
         }
 
         Behavior on scale {
             NumberAnimation {
-                duration: 140
+                duration: SettingsData.reduceMotion ? 0 : 140
             }
         }
 
@@ -2027,7 +2032,7 @@ PopoutComponent {
 
         Behavior on animatedPercent {
             NumberAnimation {
-                duration: 420
+                duration: SettingsData.reduceMotion ? 0 : 420
                 easing.type: Easing.OutCubic
             }
         }
@@ -2094,10 +2099,10 @@ PopoutComponent {
         NumberAnimation on reveal {
             from: 0
             to: 1
-            duration: 700
+            duration: SettingsData.reduceMotion ? 0 : 700
             easing.type: Easing.OutCubic
         }
-        onRevealChanged: sparkCanvas.requestPaint()
+        onRevealChanged: if (reveal >= 1) sparkCanvas.requestPaint()
 
         onPointsChanged: sparkCanvas.requestPaint()
         onLineColorChanged: sparkCanvas.requestPaint()
@@ -2105,91 +2110,94 @@ PopoutComponent {
         onWidthChanged: sparkCanvas.requestPaint()
         onHeightChanged: sparkCanvas.requestPaint()
 
-        Canvas {
-            id: sparkCanvas
-            anchors.fill: parent
+        // Reveal a fixed-size texture with a scene graph clip. Repaint only
+        // for data, hover, geometry or the final point marker.
+        Item {
+            width: spark.width * spark.reveal
+            height: spark.height
+            clip: spark.reveal < 1
+            Canvas {
+                id: sparkCanvas
+                objectName: spark.objectName + "-canvas"
+                width: spark.width
+                height: spark.height
 
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const pts = spark.points || [];
-                if (pts.length < 2 || width <= 4 || height <= 4)
-                    return;
-                const pad = spark.pad;
-                const w = width - pad * 2;
-                const h = height - pad * 2;
-                let max = 10;
-                for (let i = 0; i < pts.length; i++)
-                    max = Math.max(max, spark.pointPercent(i));
-                const stepX = w / (pts.length - 1);
-                const yFor = v => pad + h - (Math.max(0, Math.min(max, v)) / max) * h;
-                const c = spark.lineColor;
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const pts = spark.points || [];
+                    if (pts.length < 2 || width <= 4 || height <= 4)
+                        return;
+                    const pad = spark.pad;
+                    const w = width - pad * 2;
+                    const h = height - pad * 2;
+                    let max = 10;
+                    for (let i = 0; i < pts.length; i++)
+                        max = Math.max(max, spark.pointPercent(i));
+                    const stepX = w / (pts.length - 1);
+                    const yFor = v => pad + h - (Math.max(0, Math.min(max, v)) / max) * h;
+                    const c = spark.lineColor;
 
-                // Faint mid and base guides give the line a scale.
-                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.12);
-                ctx.lineWidth = 1;
-                ctx.setLineDash([3, 4]);
-                ctx.beginPath();
-                ctx.moveTo(pad, pad + h / 2 + 0.5);
-                ctx.lineTo(pad + w, pad + h / 2 + 0.5);
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.beginPath();
-                ctx.moveTo(pad, pad + h + 0.5);
-                ctx.lineTo(pad + w, pad + h + 0.5);
-                ctx.stroke();
-
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(0, 0, width * spark.reveal, height);
-                ctx.clip();
-
-                ctx.beginPath();
-                ctx.moveTo(pad, yFor(spark.pointPercent(0)));
-                for (let i = 1; i < pts.length; i++)
-                    ctx.lineTo(pad + i * stepX, yFor(spark.pointPercent(i)));
-                const line = String(spark.lineColor);
-                ctx.strokeStyle = line;
-                ctx.lineWidth = 2;
-                ctx.lineJoin = "round";
-                ctx.lineCap = "round";
-                ctx.stroke();
-
-                // Soft area fill under the line
-                ctx.lineTo(pad + w, pad + h);
-                ctx.lineTo(pad, pad + h);
-                ctx.closePath();
-                const area = ctx.createLinearGradient(0, pad, 0, pad + h);
-                area.addColorStop(0, Qt.rgba(c.r, c.g, c.b, 0.26));
-                area.addColorStop(1, Qt.rgba(c.r, c.g, c.b, 0.0));
-                ctx.fillStyle = area;
-                ctx.fill();
-                ctx.restore();
-
-                if (spark.hoverIndex >= 0) {
-                    const hx = pad + spark.hoverIndex * stepX;
-                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.4);
+                    // Faint mid and base guides give the line a scale.
+                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.12);
                     ctx.lineWidth = 1;
+                    ctx.setLineDash([3, 4]);
                     ctx.beginPath();
-                    ctx.moveTo(hx, pad);
-                    ctx.lineTo(hx, pad + h);
+                    ctx.moveTo(pad, pad + h / 2 + 0.5);
+                    ctx.lineTo(pad + w, pad + h / 2 + 0.5);
                     ctx.stroke();
-                }
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.moveTo(pad, pad + h + 0.5);
+                    ctx.lineTo(pad + w, pad + h + 0.5);
+                    ctx.stroke();
 
-                // Highlighted (hovered) or last point dot
-                const dotIndex = spark.hoverIndex >= 0 && spark.hoverIndex < pts.length ? spark.hoverIndex : pts.length - 1;
-                ctx.beginPath();
-                const dotX = pad + dotIndex * stepX;
-                const dotY = yFor(spark.pointPercent(dotIndex));
-                if (spark.reveal >= 1) {
                     ctx.beginPath();
-                    ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 6 : 5, 0, Math.PI * 2);
-                    ctx.fillStyle = Qt.rgba(c.r, c.g, c.b, 0.22);
+                    ctx.moveTo(pad, yFor(spark.pointPercent(0)));
+                    for (let i = 1; i < pts.length; i++)
+                        ctx.lineTo(pad + i * stepX, yFor(spark.pointPercent(i)));
+                    const line = String(spark.lineColor);
+                    ctx.strokeStyle = line;
+                    ctx.lineWidth = 2;
+                    ctx.lineJoin = "round";
+                    ctx.lineCap = "round";
+                    ctx.stroke();
+
+                    // Soft area fill under the line
+                    ctx.lineTo(pad + w, pad + h);
+                    ctx.lineTo(pad, pad + h);
+                    ctx.closePath();
+                    const area = ctx.createLinearGradient(0, pad, 0, pad + h);
+                    area.addColorStop(0, Qt.rgba(c.r, c.g, c.b, 0.26));
+                    area.addColorStop(1, Qt.rgba(c.r, c.g, c.b, 0.0));
+                    ctx.fillStyle = area;
                     ctx.fill();
+
+                    if (spark.hoverIndex >= 0) {
+                        const hx = pad + spark.hoverIndex * stepX;
+                        ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.4);
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(hx, pad);
+                        ctx.lineTo(hx, pad + h);
+                        ctx.stroke();
+                    }
+
+                    // Highlighted (hovered) or last point dot
+                    const dotIndex = spark.hoverIndex >= 0 && spark.hoverIndex < pts.length ? spark.hoverIndex : pts.length - 1;
                     ctx.beginPath();
-                    ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 3.4 : 2.6, 0, Math.PI * 2);
-                    ctx.fillStyle = line;
-                    ctx.fill();
+                    const dotX = pad + dotIndex * stepX;
+                    const dotY = yFor(spark.pointPercent(dotIndex));
+                    if (spark.reveal >= 1) {
+                        ctx.beginPath();
+                        ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 6 : 5, 0, Math.PI * 2);
+                        ctx.fillStyle = Qt.rgba(c.r, c.g, c.b, 0.22);
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.arc(dotX, dotY, spark.hoverIndex >= 0 ? 3.4 : 2.6, 0, Math.PI * 2);
+                        ctx.fillStyle = line;
+                        ctx.fill();
+                    }
                 }
             }
         }
@@ -2254,7 +2262,7 @@ PopoutComponent {
             opacity: statMouse.containsMouse ? 0.8 : 1
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 120
+                    duration: SettingsData.reduceMotion ? 0 : 120
                 }
             }
 
@@ -2268,7 +2276,7 @@ PopoutComponent {
                 anchors.verticalCenter: parent.verticalCenter
                 Behavior on color {
                     ColorAnimation {
-                        duration: 300
+                        duration: SettingsData.reduceMotion ? 0 : 300
                     }
                 }
 
@@ -2306,14 +2314,14 @@ PopoutComponent {
                             target: statValueText
                             property: "scale"
                             to: 1.12
-                            duration: 110
+                            duration: SettingsData.reduceMotion ? 0 : 110
                             easing.type: Easing.OutQuad
                         }
                         NumberAnimation {
                             target: statValueText
                             property: "scale"
                             to: 1.0
-                            duration: 260
+                            duration: SettingsData.reduceMotion ? 0 : 260
                             easing.type: Easing.OutBack
                         }
                     }
@@ -2369,7 +2377,7 @@ PopoutComponent {
         }
         ToolTip.visible: usageBar.paceHovered && usageBar.paceText.length > 0
         ToolTip.delay: 400
-        ToolTip.text: usageBar.paceText
+        ToolTip.text: usageBar.paceText + "\n" + root.t("settings.pace_help", "The vertical line marks the share of quota expected at an even pace. The flame warns that usage may reach the limit before reset.")
 
         Row {
             width: parent.width
@@ -2405,7 +2413,7 @@ PopoutComponent {
                     color: usageBar.accentColor
                     Behavior on color {
                         ColorAnimation {
-                            duration: 300
+                            duration: SettingsData.reduceMotion ? 0 : 300
                         }
                     }
                     font.pixelSize: Theme.fontSizeSmall + 1
@@ -2430,7 +2438,8 @@ PopoutComponent {
                 Rectangle {
                     id: usageFill
                     property bool grown: false
-                    width: grown ? Math.max(3, Math.min(1, usageBar.displayPercent / 100) * parent.width) : 0
+                    objectName: "usage-fill"
+                    width: grown && usageBar.displayPercent > 0 ? Math.max(1, Math.min(1, usageBar.displayPercent / 100) * parent.width) : 0
                     height: parent.height
                     radius: parent.radius
                     gradient: Gradient {
@@ -2448,7 +2457,7 @@ PopoutComponent {
 
                     Behavior on width {
                         NumberAnimation {
-                            duration: 520
+                            duration: SettingsData.reduceMotion ? 0 : 520
                             easing.type: Easing.OutCubic
                         }
                     }
@@ -2476,12 +2485,12 @@ PopoutComponent {
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: 320
+                        duration: SettingsData.reduceMotion ? 0 : 320
                     }
                 }
                 Behavior on x {
                     NumberAnimation {
-                        duration: 520
+                        duration: SettingsData.reduceMotion ? 0 : 520
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -2546,7 +2555,10 @@ PopoutComponent {
                     readonly property real cap: Theme.cornerRadius - 2
                     property bool grown: false
 
-                    Component.onCompleted: growTimer.start()
+                    Component.onCompleted: {
+                        if (visible && !SettingsData.reduceMotion && ratio > 0) growTimer.start();
+                        else grown = true;
+                    }
 
                     Timer {
                         id: growTimer
@@ -2561,7 +2573,7 @@ PopoutComponent {
                         color: Theme.withAlpha(barSlot.barAccent, barSlot.hovered ? 0.1 : 0.05)
                         Behavior on color {
                             ColorAnimation {
-                                duration: 160
+                                duration: SettingsData.reduceMotion ? 0 : 160
                             }
                         }
                     }
@@ -2570,7 +2582,7 @@ PopoutComponent {
                         id: barFill
                         anchors.bottom: parent.bottom
                         width: parent.width
-                        height: barSlot.grown ? Math.max(3, barSlot.ratio * parent.height) : 0
+                        height: barSlot.grown && barSlot.ratio > 0 ? Math.max(1, barSlot.ratio * parent.height) : 0
                         topLeftRadius: Math.min(barSlot.cap, height / 2)
                         topRightRadius: Math.min(barSlot.cap, height / 2)
                         gradient: Gradient {
@@ -2585,6 +2597,7 @@ PopoutComponent {
                         }
 
                         Behavior on height {
+                            enabled: barSlot.visible && !SettingsData.reduceMotion
                             NumberAnimation {
                                 duration: 520
                                 easing.type: Easing.OutCubic
@@ -2609,12 +2622,12 @@ PopoutComponent {
 
                         Behavior on opacity {
                             NumberAnimation {
-                                duration: 160
+                                duration: SettingsData.reduceMotion ? 0 : 160
                             }
                         }
                         Behavior on y {
                             NumberAnimation {
-                                duration: 200
+                                duration: SettingsData.reduceMotion ? 0 : 200
                                 easing.type: Easing.OutCubic
                             }
                         }
@@ -2887,24 +2900,24 @@ PopoutComponent {
             // card expands or collapses.
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 160
+                    duration: SettingsData.reduceMotion ? 0 : 160
                 }
             }
         }
 
         Behavior on color {
             ColorAnimation {
-                duration: 180
+                duration: SettingsData.reduceMotion ? 0 : 180
             }
         }
         Behavior on border.color {
             ColorAnimation {
-                duration: 180
+                duration: SettingsData.reduceMotion ? 0 : 180
             }
         }
         Behavior on implicitHeight {
             NumberAnimation {
-                duration: 220
+                duration: SettingsData.reduceMotion ? 0 : 220
                 easing.type: Easing.OutCubic
             }
         }
@@ -3025,7 +3038,9 @@ PopoutComponent {
 
                     StyledText {
                         width: parent.width
-                        text: root.providerSubtitle(card.provider)
+                        // The source chip and the first usage row already carry these details.
+                        visible: !!card.provider.error || !card.windows.length || !card.windows[0].data.resetsAt || !!card.windows[0].data.displayValue
+                        text: visible ? root.providerSubtitle(card.provider) : ""
                         color: card.provider.error ? Theme.withAlpha(Theme.error, 0.92) : Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeSmall - 1
                         maximumLineCount: card.provider.error ? (expanded ? 3 : 2) : (expanded ? 2 : 1)
@@ -3069,6 +3084,7 @@ PopoutComponent {
 
                         BadgePill {
                             visible: !!card.provider.error
+                            objectName: "provider-retry-" + card.provider.provider
                             label: root.retryingProviderId === card.provider.provider ? "…" : root.t("card.retry", "Retry")
                             iconName: "refresh"
                             accentColor: Theme.error
@@ -3265,6 +3281,8 @@ PopoutComponent {
                         delegate: AccountBlock {
                             required property var modelData
                             width: parent.width
+                            objectName: "provider-account-" + card.provider.provider + "-" + index
+                            required property int index
                             account: modelData
                         }
                     }
@@ -3284,6 +3302,7 @@ PopoutComponent {
                     }
 
                     Sparkline {
+                        objectName: "history-" + card.provider.provider
                         width: parent.width
                         height: 38
                         points: parent.historyPoints
@@ -3575,7 +3594,7 @@ PopoutComponent {
 
                                             Behavior on width {
                                                 NumberAnimation {
-                                                    duration: 300
+                                                    duration: SettingsData.reduceMotion ? 0 : 300
                                                     easing.type: Easing.OutCubic
                                                 }
                                             }
@@ -3748,6 +3767,7 @@ PopoutComponent {
                 }
 
                 StyledRect {
+                    objectName: "telemetry-" + card.provider.provider
                     visible: (card.provider.provider === "pi" && root.piStats !== null) || (card.provider.provider === "codex" && root.codexStats !== null) || (card.provider.provider === "opencode" && root.opencodeStats !== null) || (card.provider.provider === "omp" && root.ompStats !== null) || (card.provider.provider === "t3code" && root.t3codeStats !== null) || (card.provider.provider === "goose" && root.gooseStats !== null) || (card.provider.provider === "droid" && root.droidStats !== null)
                     width: parent.width
                     radius: Theme.cornerRadius + 2
@@ -3993,7 +4013,7 @@ PopoutComponent {
 
                                             Behavior on width {
                                                 NumberAnimation {
-                                                    duration: 300
+                                                    duration: SettingsData.reduceMotion ? 0 : 300
                                                     easing.type: Easing.OutCubic
                                                 }
                                             }
@@ -4426,7 +4446,7 @@ PopoutComponent {
 
                                             Behavior on width {
                                                 NumberAnimation {
-                                                    duration: 300
+                                                    duration: SettingsData.reduceMotion ? 0 : 300
                                                     easing.type: Easing.OutCubic
                                                 }
                                             }

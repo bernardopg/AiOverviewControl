@@ -16,7 +16,7 @@ with no external service.
 [![Security](https://github.com/bernardopg/AiOverviewControl/actions/workflows/security.yml/badge.svg)](https://github.com/bernardopg/AiOverviewControl/actions/workflows/security.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bernardopg/AiOverviewControl/badge)](https://scorecard.dev/viewer/?uri=github.com/bernardopg/AiOverviewControl)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15913/badge)](https://www.bestpractices.dev/projects/15913)
-[![coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbernardopg%2FAiOverviewControl%2Fmain%2Fdocs%2Fbadges.json&query=%24.coverage&label=coverage&suffix=%25&color=22C55E)](./docs/development-gates.md#statement-coverage)
+[![Shell statement coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbernardopg%2FAiOverviewControl%2Fmain%2Fdocs%2Fbadges.json&query=%24.coverage&label=shell%20coverage&suffix=%25&color=22C55E)](./docs/development-gates.md#statement-coverage)
 [![providers](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbernardopg%2FAiOverviewControl%2Fmain%2Fdocs%2Fbadges.json&query=%24.providers&label=providers&color=8B5CF6)](./docs/providers.md)
 [![languages](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbernardopg%2FAiOverviewControl%2Fmain%2Fdocs%2Fbadges.json&query=%24.languages&label=languages&color=00BFA5)](./docs/i18n-crowdin.md)
 [![Downloads](https://img.shields.io/github/downloads/bernardopg/AiOverviewControl/total?color=0EA5E9&label=downloads)](https://github.com/bernardopg/AiOverviewControl/releases)
@@ -71,7 +71,8 @@ most-constrained one, as used or as remaining quota. A weekly limit that runs
 out takes over the bar. Balances and spend with nothing to compare against read
 as plain amounts (`¥9.34`, `$9.78`), with no fake bar or warning colour, and
 OpenRouter can show its key limit, key balance or account credits. Settings
-preview every change live. Show a countdown beside each percentage or a
+include [search, section navigation and a live preview](./docs/usage.md#settings-window).
+Show a countdown beside each percentage or a
 thin line underneath for elapsed time in the [bar pill](./docs/usage.md#the-dankbar-pill).
 
 </td>

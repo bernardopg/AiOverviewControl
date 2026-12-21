@@ -16,6 +16,8 @@ ProviderLogo.qml                  Local provider-logo resolution and fallback ic
 HeaderAction.qml                  Icon-only capsule button shared by the popout, cards, and windows
 AiOverviewSettingsWindow.qml      Standalone settings window and About window (hosts the settings page)
 AiOverviewDashCard.qml            Dashboard "AI quotas" card; reads dash-snapshot.json, never queries providers
+presentation/Quota.js             shared selection, remaining time and display units
+bar/QuotaValue.qml                horizontal and vertical quota values in the widget and preview
 lib/BarWindows.js                 bar window selection: barWindowOverrides parsing and the windows the pill shows
 detect/DetectProvidersPanel.qml   Provider detection panel, shared by the dashboard sheet and the settings Providers group
 detect/ProviderDetect.js          Provider detection: sorts health evidence into ready / unverified / already tracked
@@ -228,7 +230,7 @@ for test in tests/*.sh; do bash -n "$test"; done
 bash -n scripts/package-release
 find providers -type f -print0 | xargs -0 shellcheck -S warning
 shellcheck -S warning tests/*.sh scripts/package-release
-QT_FORCE_STDERR_LOGGING=1 qmllint *.qml detect/*.qml
+QT_FORCE_STDERR_LOGGING=1 qmllint *.qml detect/*.qml bar/*.qml tests/settings-window.qml
 ./providers/get-provider-health "codex,claude,copilot,pi" | jq .
 ./providers/get-provider-usage "codex,claude,copilot,pi" ./providers/get-copilot-usage | jq .
 ./providers/get-pi-analytics | jq .

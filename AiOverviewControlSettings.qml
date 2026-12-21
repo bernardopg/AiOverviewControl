@@ -9,6 +9,7 @@ import qs.Widgets
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import "bar"
+import "presentation/Quota.js" as Quota
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
 import "accounts/AntigravityAccounts.js" as AntigravityAccounts
@@ -21,6 +22,19 @@ PluginSettings {
     // The standalone settings window draws its own brand header, so it hides
     // the mascot + title here to avoid showing them twice.
     property bool showBrand: true
+    // Hiding a FloatingWindow leaves its root item visible.
+    property bool hostVisible: true
+    readonly property bool pageActive: visible && hostVisible
+    readonly property bool historyPolling: historyClock.running
+    readonly property bool historyActive: pageActive && dataSection.visible && dataSection.expanded
+    onHistoryActiveChanged: if (historyActive) Qt.callLater(refreshHistory)
+    function refreshHistory() {
+        if (historyActive && !historyStatsProcess.running && !recentHistory.running) {
+            historyStatsProcess.running = true;
+            recentHistory.start();
+        }
+    }
+
 
     readonly property string i18nLocale: AiOverviewControlI18n.normalizedLocale
     readonly property var claudeProfiles: {
@@ -570,12 +584,18 @@ PluginSettings {
         return labels.join(" · ");
     }
 
-    function runHealth() {
+    property string healthKey: ""
+    property double healthStarted: 0
+    function runHealth(force) {
         if (!healthScript) return;
+        const key = JSON.stringify([selectedIds, claudeProfiles, antigravityAccounts]);
+        if (!force && key === healthKey && Date.now() - healthStarted < 5000) return;
         if (healthProcess.running) {
             healthRefreshPending = true;
             return;
         }
+        healthKey = key;
+        healthStarted = Date.now();
         healthRefreshPending = false;
         healthBuffer = "";
         healthProcess.environment = {
@@ -602,11 +622,11 @@ PluginSettings {
             _pluginDir = lastSlash !== -1 ? withoutScheme.substring(0, lastSlash) : withoutScheme;
         }
         const url = Qt.resolvedUrl("providers/get-provider-health").toString();
-        healthScript = url.startsWith("file://") ? url.substring(7) : url;
+        healthScript = decodeURIComponent(url.replace("file://", ""));
         const usageUrl = Qt.resolvedUrl("providers/get-provider-usage").toString();
-        usageScript = usageUrl.startsWith("file://") ? usageUrl.substring(7) : usageUrl;
+        usageScript = decodeURIComponent(usageUrl.replace("file://", ""));
         const exportUrl = Qt.resolvedUrl("providers/export-usage-history").toString();
-        exportScript = exportUrl.startsWith("file://") ? exportUrl.substring(7) : exportUrl;
+        exportScript = decodeURIComponent(exportUrl.replace("file://", ""));
         runHealth();
     }
 
@@ -633,12 +653,13 @@ PluginSettings {
 
     // Usage-history export. The script prints the file it wrote on stdout and
     // a short reason on stderr, so both outcomes have something to show.
+    Timer { id: recentHistory; interval: 5000 }
     property int historySnapshotCount: 0
     property int historyLastTrimmed: 0
     Process {
         id: historyStatsProcess
         command: ["bash", decodeURIComponent(Qt.resolvedUrl("providers/get-history-stats").toString().replace("file://", ""))]
-        running: true
+        running: false
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -650,10 +671,11 @@ PluginSettings {
         }
     }
     Timer {
-        interval: 5000
-        running: root.visible
+        id: historyClock
+        interval: Math.max(60000, Number(root.live("refreshInterval", "120000")) || 120000)
+        running: root.historyActive
         repeat: true
-        onTriggered: { if (!historyStatsProcess.running) historyStatsProcess.running = true; }
+        onTriggered: root.refreshHistory()
     }
 
     property string exportScript: ""
@@ -719,7 +741,7 @@ PluginSettings {
                 }
                 root.providerHealth = failedMap;
             }
-            if (root.healthRefreshPending) Qt.callLater(root.runHealth);
+            if (root.healthRefreshPending) Qt.callLater(root.runHealth, true);
         }
     }
 
@@ -739,13 +761,27 @@ PluginSettings {
 
     function isGroupExpanded(id) { return expandedGroups[id] === true; }
 
+    property var foldedResults: ({})
+    onSettingsQueryChanged: foldedResults = ({})
+    onCategoryChanged: foldedResults = ({})
     function setGroupExpanded(id, open) {
+        if (filtering) {
+            const folded = Object.assign({}, foldedResults);
+            folded[id] = !open;
+            foldedResults = folded;
+            return;
+        }
         const next = Object.assign({}, expandedGroups);
         next[id] = open;
         expandedGroups = next;
     }
 
+    // A bulk change should not reflow the entire page nine times per frame.
+    property bool bulkChange: false
+    Timer { id: bulkSettled; interval: 220; onTriggered: root.bulkChange = false }
     function setAllGroupsExpanded(open) {
+        bulkChange = true;
+        bulkSettled.restart();
         const next = {};
         for (let i = 0; i < groupIds.length; i++) next[groupIds[i]] = open;
         expandedGroups = next;
@@ -755,7 +791,14 @@ PluginSettings {
     // preview and the group summaries read through live() so they follow
     // every change at once.
     property int previewEpoch: 0
-    onSettingChanged: previewEpoch++
+    onSettingChanged: {
+        previewEpoch++;
+        if (pageActive) savedNotice.restart();
+        runningCheck = -1;
+        checkResult = "";
+    }
+    Timer { id: savedNotice; interval: 1800 }
+
 
     function live(key, fallback) {
         root.previewEpoch;
@@ -823,6 +866,35 @@ PluginSettings {
         return parts.join(" · ");
     }
 
+    property string settingsQuery: ""
+    property string category: ""
+    readonly property var sections: Array.from(content).filter(c => c && c.groupId !== undefined)
+    readonly property bool showReset: !category && t("settings.reset", "Reset plugin settings").toLowerCase().includes(settingsQuery)
+    readonly property bool filtering: settingsQuery.length > 0 || category.length > 0
+
+    // Index labels and option names, never the contents of user input fields.
+    function sectionIndex(group, body) {
+        const words = [group.groupTitle, group.groupId];
+        if (group.groupId === "providers")
+            words.push(allProviders.map(p => p.name).join(" "));
+        if (group.groupId === "diagnostics")
+            words.push(diagnostics.map(d => d.label).join(" "));
+        function collect(node) {
+            if (node.settingKey !== undefined || node.labels !== undefined) {
+                words.push(node.text, node.description, (node.labels || []).join(" "));
+                return;
+            }
+            if (node.panelTitle !== undefined) words.push(node.panelTitle);
+            if (node.text && node.readOnly === undefined && node.textFormat !== undefined)
+                words.push(node.text);
+            if (node.objectName && node.objectName.indexOf("setting-") === 0) words.push(node.objectName);
+            if (node.readOnly !== undefined || node.model !== undefined) return;
+            for (const child of node.children) collect(child);
+        }
+        collect(body);
+        return words.join(" ").toLowerCase();
+    }
+
     // ---- Provider filter -------------------------------------------------
     property string providerQuery: ""
 
@@ -874,9 +946,11 @@ PluginSettings {
         return usage;
     }
 
+    readonly property string previewOverrides: live("barWindowOverrides", "")
+    readonly property var previewSlots: BarWindows.parseOverrides(previewOverrides)
+    readonly property string previewSelection: previewProviders().join(",")
     function previewSlot(id) {
-        root.previewEpoch;
-        const slot = BarWindows.parseOverrides(live("barWindowOverrides", ""))[id];
+        const slot = previewSlots[id];
         return slot === undefined ? "" : slot;
     }
 
@@ -886,16 +960,7 @@ PluginSettings {
 
     // The providers the bar would show, in the widget's pill-mode rules.
     function previewProviders() {
-        const mode = live("pillMode", "auto");
-        if (mode === "custom") return pillIds.filter(function(id) { return isSelected(id); });
-        if (mode === "top") {
-            let best = null;
-            for (let i = 0; i < selectedIds.length; i++) {
-                if (!best || previewPercent(selectedIds[i]) > previewPercent(best)) best = selectedIds[i];
-            }
-            return best ? [best] : [];
-        }
-        return selectedIds.slice();
+        return Quota.select(live("pillMode", "auto"), selectedIds, pillIds, id => id, id => previewPercent(id));
     }
 
     function previewIsBalance(windowData) {
@@ -951,7 +1016,8 @@ PluginSettings {
     // displayed window.
     function previewTooltipText() {
         const remaining = live("showRemainingQuota", "false") === "true";
-        const entries = previewProviders().map(function(id) {
+        const shown = previewProviders();
+        const entries = shown.map(function(id) {
             const segment = [providerDisplayName(id)];
             const windows = previewWindows(id);
             for (let i = 0; i < windows.length; i++) {
@@ -960,6 +1026,12 @@ PluginSettings {
                 segment.push(previewIsBalance(windows[i]) || previewIsPlain(windows[i]) || !remaining
                     ? previewNumber(windows[i])
                     : t("quota.remaining", "{percent}% left", { percent: parseInt(previewNumber(windows[i]), 10) }));
+                if (shown.length === 1 && windows[i].windowMinutes && !previewIsPlain(windows[i])) {
+                    const parts = Quota.units(Quota.sampleMinutes(windows[i].windowMinutes));
+                    const time = parts.d !== undefined ? t("time.days_hours", "{d}d {h}h", parts)
+                        : t("time.hours_minutes", "{h}h {m}m", parts);
+                    segment.push(t("notify.resets_in", "resets in {time}", { time: time }));
+                }
             }
             return segment.join(" · ");
         });
@@ -1071,6 +1143,7 @@ PluginSettings {
 
                 DActionButton {
                     objectName: "settings-expand-all"
+                    visible: !root.filtering
                     Layout.alignment: Qt.AlignVCenter
                     iconName: root.allGroupsExpanded ? "unfold_less" : "unfold_more"
                     iconColor: Theme.primary
@@ -1087,13 +1160,20 @@ PluginSettings {
                     backgroundColor: Theme.withAlpha(Theme.primary, 0.1)
                     buttonSize: 36
                     tooltipText: t("settings.health.recheck", "Re-check health")
-                    onClicked: root.runHealth()
+                    onClicked: root.runHealth(true)
                 }
             }
 
             Flow {
                 width: parent.width
                 spacing: Theme.spacingXS
+
+                HealthChip {
+                    visible: savedNotice.running
+                    chipIcon: "check"
+                    chipAccent: Theme.success
+                    chipLabel: t("settings.saved", "Saved")
+                }
 
                 HealthChip {
                     chipIcon: "playlist_add_check"
@@ -1126,10 +1206,45 @@ PluginSettings {
     }
 
 
+    RowLayout {
+        width: parent.width
+        spacing: Theme.spacingS
+        DSearchField {
+            id: settingsSearch
+            objectName: "settings-search"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 80
+            placeholderText: t("settings.search", "Search settings")
+            onTextChanged: root.settingsQuery = text.trim().toLowerCase()
+        }
+        ValueDropdown {
+            objectName: "settings-category"
+            Layout.preferredWidth: Math.min(210, parent.width * 0.43)
+            dropdownWidth: width
+            values: [""].concat(root.sections.map(g => g.groupId))
+            labels: [t("settings.all_groups", "All sections")].concat(root.sections.map(g => g.groupTitle))
+            selected: root.category
+            onPicked: value => root.category = value
+        }
+    }
+    StyledText {
+        width: parent.width
+        visible: root.filtering && !root.showReset && !root.sections.some(g => g.matches)
+        text: t("settings.no_results", "No matching settings")
+        color: Theme.surfaceVariantText
+    }
+
+    property Component previewComponent: Component { PillPreview {} }
+    function focusSearch() {
+        settingsSearch.forceActiveFocus();
+    }
+
     // Live preview of the bar pill: every change below shows up here before
     // the bar picks it up on its next refresh.
     PillPreview {
+        id: livePreview
         objectName: "settings-preview"
+        visible: !root.filtering || barSection.matches
         width: parent.width
     }
 
@@ -1143,7 +1258,7 @@ PluginSettings {
             width: parent.width
             text: t("settings.language.label", "Language")
             description: t("settings.language.description", "UI language for this plugin. Auto follows system locale.")
-            selected: { root.settingsEpoch; return loadValue("languageOverride", "auto"); }
+            selected: root.live("languageOverride", "auto")
             values: root.languageValues
             labels: root.languageLabels
             optionIcons: ["language", "translate", "translate", "translate", "translate", "translate"]
@@ -1156,7 +1271,7 @@ PluginSettings {
             width: parent.width
             text: t("settings.refresh_interval", "Refresh interval")
             description: t("settings.refresh_description", "How often the plugin queries selected local adapters and provider APIs.")
-            selected: { root.settingsEpoch; return loadValue("refreshInterval", "120000"); }
+            selected: root.live("refreshInterval", "120000")
             values: root.refreshValues
             labels: root.refreshLabels
             optionIcons: ["timer", "timer", "timer", "timer", "timer"]
@@ -1166,6 +1281,7 @@ PluginSettings {
     }
 
     SettingsGroup {
+        id: barSection
         groupId: "bar"
         groupTitle: t("settings.group.bar", "Bar pill")
         groupIcon: "view_week"
@@ -1176,7 +1292,7 @@ PluginSettings {
             width: parent.width
             text: t("settings.pill_mode.label", "Pill mode")
             description: t("settings.pill_mode.description", "Auto shows providers with measurable usage. Custom uses the list below.")
-            selected: { root.settingsEpoch; return loadValue("pillMode", "auto"); }
+            selected: root.live("pillMode", "auto")
             values: root.pillModeValues
             labels: root.pillModeLabels
             optionIcons: ["auto_awesome", "tune", "trending_up"]
@@ -1215,7 +1331,7 @@ PluginSettings {
                         Accessible.checked: active
                         Keys.onReturnPressed: root.togglePillProvider(modelData.id)
                         Keys.onSpacePressed: root.togglePillProvider(modelData.id)
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 140 } }
 
                         Row {
                             id: pillProviderRow
@@ -1349,12 +1465,12 @@ PluginSettings {
                     ValueDropdown {
                         objectName: "bar-window-" + barWindowRow.modelData
                         Layout.preferredWidth: 230
-                        selected: { root.settingsEpoch; return root.barChoiceFor(barWindowRow.modelData); }
+                        selected: { root.previewEpoch; root.settingsEpoch; return root.barChoiceFor(barWindowRow.modelData); }
                         values: ["auto", "primary", "secondary", "tertiary", "highest", "primary+secondary", "all"]
                         labels: [t("settings.option.auto_window", "Automatic"), t("settings.option.primary", "Primary"), t("settings.option.secondary", "Secondary"), t("settings.option.tertiary", "Tertiary"), t("settings.option.highest", "Highest"), t("settings.option.primary_secondary", "Primary + secondary"), t("settings.option.all_windows", "All windows")]
                         optionIcons: ["auto_mode", "looks_one", "looks_two", "looks_3", "trending_up", "view_agenda", "view_list"]
                         dropdownWidth: 230
-                        onPicked: function(value) { root.setBarChoice(barWindowRow.modelData, value); root.previewEpoch++; }
+                        onPicked: function(value) { root.setBarChoice(barWindowRow.modelData, value); }
                     }
                 }
             }
@@ -1371,7 +1487,7 @@ PluginSettings {
             width: parent.width
             text: t("settings.density.label", "Dashboard density")
             description: t("settings.density.description", "Comfortable keeps full previews. Compact reduces card height and visual detail.")
-            selected: { root.settingsEpoch; return loadValue("densityMode", "comfortable"); }
+            selected: root.live("densityMode", "comfortable")
             values: root.densityValues
             labels: root.densityLabels
             optionIcons: ["view_agenda", "density_small"]
@@ -1384,7 +1500,7 @@ PluginSettings {
             width: parent.width
             text: t("settings.cost_currency", "Estimated cost currency")
             description: t("settings.cost_currency_desc", "Convert USD analytics for display using daily exchange rates. Balances and stored amounts stay unchanged; unavailable rates fall back to USD.")
-            selected: { root.settingsEpoch; return loadValue("costCurrency", "USD"); }
+            selected: root.live("costCurrency", "USD")
             values: ["USD", "EUR", "BRL", "GBP", "CAD", "CNY", "JPY", "AUD", "CHF"]
             labels: values
             optionIcons: ["attach_money", "euro", "payments", "currency_pound", "payments", "currency_yuan", "currency_yen", "payments", "currency_franc"]
@@ -1443,7 +1559,7 @@ PluginSettings {
                 color: swatchMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
                 border.width: 1
                 border.color: Theme.withAlpha(Theme.outline, 0.4)
-                Behavior on color { ColorAnimation { duration: 140 } }
+                Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 140 } }
 
                 Row {
                     id: swatchRow
@@ -1511,7 +1627,7 @@ PluginSettings {
             width: parent.width
             text: t("settings.openrouter_view", "OpenRouter main bar")
             description: t("settings.openrouter_view_desc", "Key limit shows the key's spending cap, or the daily free-model requests for a key without one. Key balance shows what is left of that cap. Account credits shows the balance on openrouter.ai/credits.")
-            selected: { root.settingsEpoch; return loadValue("openrouterView", "key"); }
+            selected: root.live("openrouterView", "key")
             values: ["key", "key-balance", "account"]
             labels: [t("settings.option.openrouter_key", "Key limit"), t("settings.option.openrouter_key_balance", "Key balance"), t("settings.option.openrouter_account", "Account credits")]
             optionIcons: ["key", "savings", "account_balance_wallet"]
@@ -1543,7 +1659,7 @@ PluginSettings {
                 width: parent.width
                 text: t("settings.notify.threshold", "Notification threshold")
                 description: t("settings.notify.threshold_desc", "Usage percent that triggers a notification.")
-                selected: { root.settingsEpoch; return loadValue("notifyThreshold", "85"); }
+                selected: root.live("notifyThreshold", "85")
                 values: ["75", "85", "95"]
                 labels: ["75%", "85%", "95%"]
                 optionIcons: ["notifications", "notifications_active", "notification_important"]
@@ -1556,7 +1672,7 @@ PluginSettings {
                 width: parent.width
                 text: t("settings.notify.window_scope", "Windows that raise alerts")
                 description: t("settings.notify.window_scope_desc", "“Displayed” alerts on whatever windows the bar shows for each provider — identical to “Primary” until you override a provider above. “All windows” also alerts on Claude's 7 day, Codex's weekly, and every other secondary window.")
-                selected: { root.settingsEpoch; return loadValue("notifyWindowScope", "displayed"); }
+                selected: root.live("notifyWindowScope", "displayed")
                 values: root.scopeValues
                 labels: root.scopeLabels
                 optionIcons: ["align_horizontal_left", "select_all", "looks_one"]
@@ -1569,7 +1685,7 @@ PluginSettings {
                 width: parent.width
                 text: t("settings.notify.cooldown", "Re-alert interval")
                 description: t("settings.notify.cooldown_desc", "0 alerts once per quota window. Other values update the same notification after that many minutes while usage stays high.")
-                selected: { root.settingsEpoch; return loadValue("notifyCooldownMinutes", "0"); }
+                selected: root.live("notifyCooldownMinutes", "0")
                 values: ["0", "60", "360", "1440"]
                 labels: [t("settings.option.once", "Once per window")].concat([1, 6, 24].map(n => t("settings.option.hours", "{count} h", { count: n })))
                 optionIcons: ["notifications_off", "schedule", "schedule", "schedule"]
@@ -2153,6 +2269,7 @@ PluginSettings {
     }
 
     SettingsGroup {
+        id: dataSection
         groupId: "data"
         groupTitle: t("settings.group.data", "History and data")
         groupIcon: "history"
@@ -2162,7 +2279,7 @@ PluginSettings {
             width: parent.width
             text: t("settings.history_retention", "Usage history retention")
             description: t("settings.history_retention_desc", "Snapshots kept per trim of the local usage history (sparklines and trends).") + "\n" + t("settings.history_count", "{count} snapshots stored · last trim removed {trimmed}", { count: root.historySnapshotCount, trimmed: root.historyLastTrimmed })
-            selected: { root.settingsEpoch; return loadValue("historyRetention", "2000"); }
+            selected: root.live("historyRetention", "2000")
             values: root.historyValues
             labels: root.historyLabels
             optionIcons: ["history", "history", "history"]
@@ -2217,86 +2334,160 @@ PluginSettings {
     }
 
     SettingsGroup {
+        id: diagnosticsSection
         groupId: "diagnostics"
         groupTitle: t("settings.diagnostics", "Diagnostics and tests")
         groupIcon: "terminal"
 
-        Column {
+        ValueDropdown {
+            objectName: "diagnostic-picker"
             width: parent.width
-            spacing: Theme.spacingM
-            Repeater {
-                model: [
-                    { label:t("settings.test_backend", "Test selected providers"), cmd:root._pluginDir + "/providers/get-provider-usage \"" + root.selectedIds.join(",") + "\" " + root._pluginDir + "/providers/get-copilot-usage | jq ." },
-                    { label:t("settings.test_codex", "Test Codex app-server adapter"), cmd:root._pluginDir + "/providers/get-codex-usage | jq ." },
-                    { label:t("settings.test_pi", "Test pi session analytics adapter"), cmd:root._pluginDir + "/providers/get-pi-analytics | jq ." },
-                    { label:t("settings.test_omp", "Test oh-my-pi session analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics omp | jq ." },
-                    { label:t("settings.test_t3code", "Test T3 Code turn analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics t3code | jq ." },
-                    { label:t("settings.test_goose", "Test Goose usage ledger analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics goose | jq ." },
-                    { label:t("settings.test_droid", "Test Factory Droid session analytics adapter"), cmd:root._pluginDir + "/providers/get-local-analytics droid | jq ." },
-                    { label:t("settings.test_herdr", "Test Herdr agent status adapter"), cmd:root._pluginDir + "/providers/get-herdr-usage | jq ." },
-                    { label:t("settings.test_hermes", "Test Hermes telemetry adapter"), cmd:root._pluginDir + "/providers/get-hermes-analytics | jq ." },
-                    { label:t("settings.test_openrouter", "Test OpenRouter adapter (current main bar)"), cmd:"AIOC_OPENROUTER_VIEW=" + root.live("openrouterView", "key") + " " + root._pluginDir + "/providers/get-openrouter-usage | jq ." },
-                    { label:t("settings.test_ori", "Test Ori session telemetry adapter"), cmd:root._pluginDir + "/providers/get-ori-usage | jq ." },
-                    { label:t("settings.test_qwencloud", "Test QwenCloud adapter"), cmd:root._pluginDir + "/providers/get-qwencloud-usage | jq ." },
-                    { label:t("settings.test_health", "Check provider prerequisites"), cmd:root._pluginDir + "/providers/get-provider-health \"" + root.selectedIds.join(",") + "\" | jq ." },
-                    { label:t("settings.test_export", "Export usage history to CSV"), cmd:root._pluginDir + "/providers/export-usage-history csv" },
-                    { label:t("settings.test_deps", "Check core dependencies"), cmd:"command -v bash jq curl sqlite3 codex claude pi omp t3code goose droid hc ori gh gcloud ollama" },
-                    { label:t("settings.test_qml", "Validate QML"), cmd:"qmllint " + root._pluginDir + "/AiOverviewControlWidget.qml " + root._pluginDir + "/AiOverviewControlSettings.qml" }
-                ]
-                delegate: Column {
-                    id: diagRow
-                    required property var modelData
-                    property bool copied: false
+            text: t("settings.diagnostic_check", "Check")
+            values: root.diagnostics.map((d, i) => String(i))
+            labels: root.diagnostics.map(d => d.label)
+            selected: String(root.checkIndex)
+            dropdownWidth: Math.min(width, 350)
+            onPicked: value => root.checkIndex = Number(value)
+        }
+
+        Loader {
+            width: parent.width
+            asynchronous: true
+            active: diagnosticsSection.expanded && diagnosticsSection.matches
+            sourceComponent: Column {
+                spacing: Theme.spacingS
+                StyledText {
                     width: parent.width
-                    spacing: Theme.spacingXS
-
-                    Timer {
-                        id: copiedReset
-                        interval: 1600
-                        onTriggered: diagRow.copied = false
-                    }
-
-                    StyledText { width:parent.width; text:modelData.label; wrapMode:Text.WordWrap; color:Theme.surfaceVariantText; font.pixelSize:Theme.fontSizeSmall; font.weight:Font.Medium }
-
-                    StyledRect {
-                        width: parent.width
-                        radius: Theme.cornerRadius
-                        color: Theme.surfaceContainerHigh
-                        implicitHeight: Math.max(commandText.implicitHeight, copyButton.height) + Theme.spacingS * 2
-
+                    text: root.diagnostics[root.checkIndex].label
+                    color: Theme.surfaceText
+                    wrapMode: Text.WordWrap
+                    font.weight: Font.DemiBold
+                }
+                Rectangle {
+                    width: parent.width
+                    height: 46
+                    radius: Theme.cornerRadius
+                    color: Theme.surfaceContainerHighest
+                    Flickable {
+                        anchors.fill: parent
+                        anchors.margins: Theme.spacingS
+                        anchors.rightMargin: 46
+                        clip: true
+                        contentWidth: commandText.implicitWidth
+                        contentHeight: height
+                        boundsBehavior: Flickable.StopAtBounds
                         StyledText {
                             id: commandText
-                            anchors.left: parent.left
-                            anchors.right: copyButton.left
+                            objectName: "diagnostic-command"
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: Theme.spacingS
-                            anchors.rightMargin: Theme.spacingXS
-                            text: diagRow.modelData.cmd
-                            wrapMode: Text.WrapAnywhere
+                            text: root.diagnosticCommand()
+                            onTextChanged: parent.contentX = 0
+                            textFormat: Text.PlainText
                             color: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall - 1
+                            font.pixelSize: Theme.fontSizeSmall
                             font.family: "monospace"
                         }
-
-                        DActionButton {
-                            id: copyButton
-                            anchors.right: parent.right
-                            anchors.rightMargin: Theme.spacingXS
-                            anchors.verticalCenter: parent.verticalCenter
-                            buttonSize: 28
-                            iconName: diagRow.copied ? "check" : "content_copy"
-                            iconColor: diagRow.copied ? Theme.success : Theme.surfaceVariantText
-                            backgroundColor: "transparent"
-                            tooltipText: t("settings.copy_command", "Copy command")
-                            onClicked: {
-                                Quickshell.execDetached(["sh", "-c", 'printf %s "$1" | wl-copy', "_", diagRow.modelData.cmd]);
-                                diagRow.copied = true;
-                                copiedReset.restart();
-                            }
+                    }
+                    DActionButton {
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.spacingXS
+                        anchors.verticalCenter: parent.verticalCenter
+                        buttonSize: 32
+                        iconName: copyTimer.running ? "check" : "content_copy"
+                        tooltipText: t("settings.copy_command", "Copy command")
+                        onClicked: {
+                            Quickshell.clipboardText = root.diagnosticCommand();
+                            copyTimer.restart();
                         }
+                        Timer { id: copyTimer; interval: 1600 }
+                    }
+                }
+                StyledText {
+                    width: parent.width
+                    visible: root.canRunCheck
+                    text: t("settings.check_note", "Run uses saved profiles and may contact providers. Copied commands omit private account details.")
+                    color: Theme.surfaceVariantText
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                RowLayout {
+                    visible: root.canRunCheck
+                    width: parent.width
+                    DButton {
+                        objectName: "diagnostic-run"
+                        enabled: !checkProcess.running
+                        text: checkProcess.running ? t("settings.health.checking", "Checking…") : t("settings.run_check", "Run check")
+                        onClicked: root.runCheck()
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        objectName: "diagnostic-result"
+                        text: root.checkResult
+                        color: root.checkPassed ? Theme.success : Theme.error
+                        wrapMode: Text.WordWrap
                     }
                 }
             }
+        }
+    }
+
+    readonly property var diagnostics: [
+        { label: t("settings.test_backend", "Test selected providers"), args: [_pluginDir + "/providers/get-provider-usage", selectedIds.join(",")] },
+        { label: t("settings.test_codex", "Test Codex app-server adapter"), args: [_pluginDir + "/providers/get-codex-usage"] },
+        { label: t("settings.test_pi", "Test pi session analytics adapter"), args: [_pluginDir + "/providers/get-pi-analytics"] },
+        { label: t("settings.test_omp", "Test oh-my-pi session analytics adapter"), args: [_pluginDir + "/providers/get-local-analytics", "omp"] },
+        { label: t("settings.test_t3code", "Test T3 Code turn analytics adapter"), args: [_pluginDir + "/providers/get-local-analytics", "t3code"] },
+        { label: t("settings.test_goose", "Test Goose usage ledger analytics adapter"), args: [_pluginDir + "/providers/get-local-analytics", "goose"] },
+        { label: t("settings.test_droid", "Test Factory Droid session analytics adapter"), args: [_pluginDir + "/providers/get-local-analytics", "droid"] },
+        { label: t("settings.test_herdr", "Test Herdr agent status adapter"), args: [_pluginDir + "/providers/get-herdr-usage"] },
+        { label: t("settings.test_hermes", "Test Hermes telemetry adapter"), args: [_pluginDir + "/providers/get-hermes-analytics"] },
+        { label: t("settings.test_openrouter", "Test OpenRouter adapter (current main bar)"), args: [_pluginDir + "/providers/get-openrouter-usage"] },
+        { label: t("settings.test_ori", "Test Ori session telemetry adapter"), args: [_pluginDir + "/providers/get-ori-usage"] },
+        { label: t("settings.test_qwencloud", "Test QwenCloud adapter"), args: [_pluginDir + "/providers/get-qwencloud-usage"] },
+        { label: t("settings.test_health", "Check provider prerequisites"), args: [_pluginDir + "/providers/get-provider-health", selectedIds.join(",")] },
+        { label: t("settings.test_export", "Export usage history to CSV"), args: [_pluginDir + "/providers/export-usage-history", "csv"] },
+        { label: t("settings.test_deps", "Check core dependencies"), cmd: "command -v bash jq curl sqlite3 codex claude pi omp t3code goose droid hc ori gh gcloud ollama" },
+        { label: t("settings.test_qml", "Validate QML"), cmd: "qmllint " + ["AiOverviewControlWidget.qml", "AiOverviewControlSettings.qml", "AiOverviewSettingsWindow.qml", "DashboardContent.qml", "bar/QuotaValue.qml"].map(name => shellQuote(_pluginDir + "/" + name)).join(" ") }
+    ]
+    property int checkIndex: 0
+    readonly property bool canRunCheck: !!diagnostics[checkIndex].args && !diagnostics[checkIndex].args[0].endsWith("/export-usage-history")
+    property string checkResult: ""
+    property bool checkPassed: false
+    property int runningCheck: -1
+    onCheckIndexChanged: { runningCheck = -1; checkResult = ""; }
+    function shellQuote(value) {
+        return "'" + String(value).replace(/'/g, "'\\''") + "'";
+    }
+    function diagnosticCommand() {
+        const item = diagnostics[checkIndex];
+        if (item.cmd) return item.cmd;
+        const args = item.args.map(shellQuote).join(" ");
+        if (!canRunCheck) return args;
+        return "AIOC_OPENROUTER_VIEW=" + shellQuote(live("openrouterView", "key"))
+            + " AIOC_HISTORY_MAX=" + shellQuote(live("historyRetention", "2000")) + " " + args + " | jq .";
+    }
+    function runCheck() {
+        if (!canRunCheck || checkProcess.running) return;
+        checkResult = "";
+        runningCheck = checkIndex;
+        checkProcess.environment = {
+            "AIOC_CLAUDE_PROFILES": JSON.stringify(claudeProfiles),
+            "AIOC_ANTIGRAVITY_ACCOUNTS": JSON.stringify(antigravityAccounts),
+            "AIOC_OPENROUTER_VIEW": live("openrouterView", "key"),
+            "AIOC_HISTORY_MAX": live("historyRetention", "2000")
+        };
+        // Positional arguments only. No provider output enters the UI or logs.
+        checkProcess.command = ["timeout", "45", "bash", "-c",
+            'set -o pipefail; "$@" 2>/dev/null | jq -e \'if type == "array" then length > 0 and all(.[]; type == "object" and (.error | not) and .status != "missing" and .status != "unknown") else type == "object" and length > 0 and (.error | not) end\' >/dev/null 2>&1',
+            "check"].concat(diagnostics[checkIndex].args);
+        checkProcess.running = true;
+    }
+    Process {
+        id: checkProcess
+        onExited: code => {
+            if (root.runningCheck !== root.checkIndex) return;
+            root.checkPassed = code === 0;
+            root.checkResult = root.checkPassed ? t("settings.check_ok", "Check passed") : t("settings.health.failed", "Check failed");
         }
     }
 
@@ -2305,6 +2496,7 @@ PluginSettings {
     // pins, thresholds, and bar overrides in one click.
     StyledRect {
         id: resetCard
+        visible: root.showReset
         property bool armed: false
 
         width: parent.width
@@ -2347,6 +2539,7 @@ PluginSettings {
                 spacing: Theme.spacingS
 
                 DButton {
+                    objectName: "settings-reset"
                     text: resetCard.armed
                         ? t("settings.reset_confirm", "Confirm reset")
                         : t("settings.reset_action", "Reset to defaults")
@@ -2398,8 +2591,9 @@ PluginSettings {
         onValueChanged: function(label) {
             const i = labels.indexOf(label);
             const picked = i >= 0 ? values[i] : label;
-            valueDropdown.selected = picked;
+            // Preserve the binding so Reset and changes in other controls take effect.
             valueDropdown.picked(picked);
+            valueDropdown.currentValue = Qt.binding(() => valueDropdown.labels[valueDropdown.values.indexOf(valueDropdown.selected)] || valueDropdown.selected);
         }
     }
 
@@ -2491,6 +2685,7 @@ PluginSettings {
                 model: providerSection.providers.filter(function(p) { return root.providerMatches(p); })
                 delegate: Rectangle {
                     id: providerChip
+                    objectName: "provider-chip-" + modelData.id
                     required property var modelData
                     readonly property bool active: root.isSelected(modelData.id)
                     readonly property var health: root.healthFor(modelData.id)
@@ -2503,9 +2698,9 @@ PluginSettings {
                     scale: chipMouse.pressed ? 0.97 : 1.0
                     activeFocusOnTab: true
 
-                    Behavior on color { ColorAnimation { duration: 140 } }
-                    Behavior on border.color { ColorAnimation { duration: 140 } }
-                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 140 } }
+                    Behavior on border.color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 140 } }
+                    Behavior on scale { NumberAnimation { duration: SettingsData.reduceMotion ? 0 : 120; easing.type: Easing.OutCubic } }
                     Accessible.role: Accessible.CheckBox
                     Accessible.name: modelData.name
                     Accessible.checked: active
@@ -2552,8 +2747,8 @@ PluginSettings {
                                 Layout.fillWidth: true
                                 visible: root.providerKind(providerChip.modelData.id).length > 0
                                 text: root.providerKindLabel(providerChip.modelData.id)
-                                color: Theme.surfaceVariantText
-                                font.pixelSize: Theme.fontSizeSmall - 3
+                                color: root.providerKind(providerChip.modelData.id) === "gateway" ? Theme.warning : Theme.primary
+                                font.pixelSize: Theme.fontSizeSmall - 2
                                 font.weight: Font.DemiBold
                                 wrapMode: Text.NoWrap
                                 elide: Text.ElideRight
@@ -2569,7 +2764,7 @@ PluginSettings {
                             color: providerChip.active ? root.healthColor(providerChip.health.status) : "transparent"
                             border.width: providerChip.active ? 0 : 1.5
                             border.color: Theme.withAlpha(Theme.surfaceText, chipMouse.containsMouse ? 0.4 : 0.2)
-                            Behavior on color { ColorAnimation { duration: 160 } }
+                            Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 160 } }
 
                             DIcon {
                                 anchors.centerIn: parent
@@ -2629,6 +2824,7 @@ PluginSettings {
 
                         DActionButton {
                             Layout.alignment: Qt.AlignVCenter
+                            objectName: "provider-pin-" + providerDetailRow.modelData.id
                             buttonSize: 26
                             iconName: root.isPinned(providerDetailRow.modelData.id) ? "star" : "star_border"
                             iconColor: root.isPinned(providerDetailRow.modelData.id) ? Theme.primary : Theme.surfaceVariantText
@@ -2669,7 +2865,17 @@ PluginSettings {
         required property string groupId
         property string groupTitle: ""
         property string groupIcon: ""
-        readonly property bool expanded: root.isGroupExpanded(groupId)
+        property string searchIndex: ""
+        function indexLabels() { searchIndex = root.sectionIndex(group, groupBody); }
+        Component.onCompleted: Qt.callLater(indexLabels)
+        Connections {
+            target: root
+            function onI18nLocaleChanged() { Qt.callLater(group.indexLabels); }
+        }
+        readonly property bool matches: (!root.category || root.category === groupId)
+            && (!root.settingsQuery || searchIndex.includes(root.settingsQuery))
+        visible: matches
+        readonly property bool expanded: root.filtering ? matches && !root.foldedResults[groupId] : root.isGroupExpanded(groupId)
         default property alias groupContent: groupBody.data
 
         objectName: "settings-group-" + groupId
@@ -2681,8 +2887,12 @@ PluginSettings {
         border.color: Theme.withAlpha(Theme.primary, groupHeader.activeFocus ? 0.8 : (expanded ? 0.18 : 0.1))
         implicitHeight: groupHeader.height + (expanded ? groupBody.implicitHeight + Theme.spacingM : 0)
         clip: true
-        Behavior on implicitHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: 140 } }
+        readonly property bool animateFold: root.pageActive && !root.bulkChange && !root.filtering && !SettingsData.reduceMotion
+        Behavior on implicitHeight {
+            enabled: group.animateFold
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+        Behavior on color { enabled: group.animateFold; ColorAnimation { duration: 140 } }
 
         Item {
             id: groupHeader
@@ -2709,7 +2919,7 @@ PluginSettings {
                     height: 34
                     radius: 17
                     color: Theme.withAlpha(Theme.primary, group.expanded ? 0.18 : 0.11)
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    Behavior on color { enabled: group.animateFold; ColorAnimation { duration: 140 } }
 
                     DIcon {
                         anchors.centerIn: parent
@@ -2750,7 +2960,7 @@ PluginSettings {
                     size: 20
                     color: group.expanded ? Theme.primary : Theme.surfaceVariantText
                     rotation: group.expanded ? 180 : 0
-                    Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on rotation { enabled: group.animateFold; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 }
             }
 
@@ -2773,7 +2983,10 @@ PluginSettings {
             spacing: Theme.spacingM
             visible: group.expanded || group.height > groupHeader.height + 1
             opacity: group.expanded ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140 } }
+            Behavior on opacity {
+                enabled: group.animateFold
+                NumberAnimation { duration: 140 }
+            }
         }
     }
 
@@ -2856,7 +3069,7 @@ PluginSettings {
             implicitHeight: 30
             radius: 15
             color: Theme.withAlpha(Theme.primary, helpMouse.containsMouse ? 0.14 : 0.07)
-            Behavior on color { ColorAnimation { duration: 140 } }
+            Behavior on color { ColorAnimation { duration: SettingsData.reduceMotion ? 0 : 140 } }
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: help.helpLabel
@@ -2889,7 +3102,7 @@ PluginSettings {
                     color: Theme.primary
                     rotation: help.open ? 180 : 0
                     anchors.verticalCenter: parent.verticalCenter
-                    Behavior on rotation { NumberAnimation { duration: 160 } }
+                    Behavior on rotation { NumberAnimation { duration: SettingsData.reduceMotion ? 0 : 160 } }
                 }
             }
 
@@ -2923,7 +3136,7 @@ PluginSettings {
     // bar, with a vertical bar beside it and the hover tooltip under it.
     component PillPreview: StyledRect {
         id: preview
-        readonly property var entries: root.previewProviders()
+        readonly property var entries: root.previewSelection ? root.previewSelection.split(",") : []
         readonly property bool compact: root.live("pillCompact", "false") === "true"
         readonly property bool names: root.live("pillShowNames", "true") === "true"
         readonly property string resetMode: root.live("pillResetMode", "off")
@@ -3170,69 +3383,93 @@ PluginSettings {
                 Rectangle {
                     Layout.alignment: Qt.AlignTop
                     implicitWidth: 46
-                    implicitHeight: Math.max(46, verticalPill.implicitHeight + 16)
+                    implicitHeight: Math.min(156, Math.max(46, verticalPill.implicitHeight + 20))
+                    clip: true
                     radius: Theme.cornerRadius
                     color: Theme.withAlpha(Theme.surfaceContainer, 0.9)
                     border.width: 1
                     border.color: Theme.withAlpha(Theme.surfaceText, 0.06)
 
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 30
-                        height: verticalPill.implicitHeight + 12
-                        radius: 15
-                        color: Theme.widgetBaseBackgroundColor
+                    Flickable {
+                        id: verticalScroll
+                        objectName: "preview-vertical-scroll"
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        clip: true
+                        contentHeight: verticalPill.implicitHeight + 12
+                        contentWidth: width
+                        interactive: contentHeight > height
+                        boundsBehavior: Flickable.StopAtBounds
+                        onContentHeightChanged: returnToBounds()
 
-                        Column {
-                            id: verticalPill
-                            anchors.centerIn: parent
-                            spacing: preview.compact ? 2 : Theme.spacingXS
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 30
+                            height: verticalPill.implicitHeight + 12
+                            radius: 15
+                            color: Theme.widgetBaseBackgroundColor
 
-                            Repeater {
-                                model: preview.entries.slice(0, 4)
+                            Column {
+                                id: verticalPill
+                                anchors.centerIn: parent
+                                spacing: preview.compact ? 2 : Theme.spacingXS
 
-                                Column {
-                                    id: verticalEntry
-                                    required property string modelData
-                                    readonly property var windows: root.previewWindows(modelData)
-                                    spacing: preview.resetMode === "compact" && windows.length > 1 ? 3 : 1
+                                Repeater {
+                                    model: preview.entries
 
-                                    ProviderLogo {
-                                        providerId: verticalEntry.modelData
-                                        logoSize: 13
-                                        tintColor: root.providerLogoColor
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                    }
+                                    Column {
+                                        id: verticalEntry
+                                        required property string modelData
+                                        readonly property var windows: root.previewWindows(modelData)
+                                        spacing: preview.resetMode === "compact" && windows.length > 1 ? 3 : 1
 
-                                    Repeater {
-                                        model: verticalEntry.windows
-                                        Column {
-                                            required property var modelData
+                                        ProviderLogo {
+                                            providerId: verticalEntry.modelData
+                                            logoSize: 13
+                                            tintColor: root.providerLogoColor
                                             anchors.horizontalCenter: parent.horizontalCenter
-                                            StyledText {
-                                                visible: verticalEntry.windows.length > 1
-                                                text: root.previewWindowTag(parent.modelData)
-                                                color: Theme.surfaceVariantText
-                                                font.pixelSize: Theme.fontSizeSmall - 3
+                                        }
+
+                                        Repeater {
+                                            model: verticalEntry.windows
+                                            Column {
+                                                required property var modelData
                                                 anchors.horizontalCenter: parent.horizontalCenter
-                                            }
-                                            QuotaValue {
-                                                quota: parent.modelData
-                                                t: root.t
-                                                mode: preview.resetMode
-                                                sample: true
-                                                vertical: true
-                                                text: root.previewNumber(quota)
-                                                color: root.previewWindowColor(quota)
-                                                font.pixelSize: Theme.fontSizeSmall - 3
-                                                font.weight: Font.Bold
-                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                StyledText {
+                                                    visible: verticalEntry.windows.length > 1
+                                                    text: root.previewWindowTag(parent.modelData)
+                                                    color: Theme.surfaceVariantText
+                                                    font.pixelSize: Theme.fontSizeSmall - 3
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                }
+                                                QuotaValue {
+                                                    quota: parent.modelData
+                                                    t: root.t
+                                                    mode: preview.resetMode
+                                                    sample: true
+                                                    vertical: true
+                                                    text: root.previewNumber(quota)
+                                                    color: root.previewWindowColor(quota)
+                                                    font.pixelSize: Theme.fontSizeSmall - 3
+                                                    font.weight: Font.Bold
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                    Rectangle {
+                        visible: verticalScroll.interactive
+                        anchors.right: parent.right
+                        anchors.rightMargin: 2
+                        y: 4 + verticalScroll.visibleArea.yPosition * verticalScroll.height
+                        width: 2
+                        height: verticalScroll.visibleArea.heightRatio * verticalScroll.height
+                        radius: 1
+                        color: Theme.primary
                     }
                 }
             }

@@ -64,7 +64,32 @@ letting the page's Flickable scroll. Other card areas retain normal scrolling.
 Unknown/self drops cannot add or remove pins; the runtime suite exercises forward
 and backward moves and nonmutation.
 
-`AIOC_TEST_POINTER=1 tests/test-widget-runtime.sh` opens a temporary fixture window
+The native suite uses an isolated home, a test settings service and offline
+adapters. Install QtTest and Pillow for the visible pass. To retain captures,
+run `AIOC_CAPTURE_DIR=/tmp/aioc-shots AIOC_REQUIRE_NATIVE_UI=1 AIOC_TEST_POINTER=1 tests/test-widget-runtime.sh` under Wayland with Dux Shell imports.
+The visible pass changes every key in `settingDefaults` through its control
+and checks the saved value before reset. A new key without a case fails the
+suite. The service shim delegates reads and writes to Dux Shell's SettingsData
+in a temporary home. A second Quickshell process loads the file, verifies
+the resulting values (including automatically tracked profiles), clicks the
+reset button twice and checks every default. QtTest supplies synthetic events.
+The dropdown compositor grab is disabled, form fixtures populate text fields
+before clicking Add and the test selects sections programmatically.
+
+The suite also checks search, history polling, diagnostics and eight captures
+across five locales. The preference count covers one change and reset per
+key. It excludes combinations, other plugin flows and live provider accounts.
+It is independent of shell statement coverage.
+
+The dashboard replays a 700 ms history reveal and allows one to five Canvas
+paint completions. The scene graph clips a fixed texture between repaints.
+The settings pass reports the sample count, p95, maximum and count above
+1000/60 ms for four bulk changes. These are Qt frame intervals. They include
+scheduler jitter and cannot identify missed compositor presentations.
+Compare runs on the same display, renderer and load. Headless CI timing
+is informational.
+
+`AIOC_TEST_POINTER=1 tests/test-widget-runtime.sh` also opens a temporary fixture window
 and sends a fast synthetic mouse drag (without a hold). It checks that pin order
 changes while page scroll position does not. The default invocation keeps windows
 hidden and checks common header-center alignment for handle, logo, percentage,
@@ -73,8 +98,40 @@ exercise. Other monitor/scale and touch configurations still need manual checks.
 
 Settings displays the number of valid history snapshots and the number removed
 by the latest trim. `providers/get-history-stats` reads only local files; the
-settings view refreshes it every five seconds. `history-trim.json` is written
+settings page requests it when History and data opens and then follows the
+configured refresh interval while visible. Rapid reopens reuse a five-second
+snapshot. `history-trim.json` is written
 atomically inside the existing history lock.
+
+## Native provider journeys
+
+With `AIOC_TEST_POINTER=1`, `tests/test-widget-runtime.sh` also runs
+`tests/provider-e2e.sh`. To repeat just this pass under Wayland after
+`scripts/qmlls-setup`, use
+
+```bash
+AIOC_CAPTURE_DIR=/tmp/aioc-providers tests/provider-e2e.sh "$HOME/.cache/dms-qmlls"
+```
+
+The test loads the real widget and provider scripts in a temporary home.
+It starts with four unavailable cards, creates local session data, clicks
+each Retry badge and verifies the remaining error count. Local telemetry
+must recover before a full refresh. It then checks both bar orientations,
+each expanded dashboard panel and the snapshot read by the Dash card.
+Five PNGs capture the initial failure and each recovered provider.
+
+| Provider | Inputs and assertions |
+| --- | --- |
+| Codex / ChatGPT | Offline app-server JSONL exchange, Plus identity, 5-hour and weekly usage, countdown, available resets, usage link, cache reuse and session tokens with unknown cost |
+| Claude | Offline OAuth response, session and weekly percentages, local transcript tokens and Claude details |
+| Antigravity | Two SQLite IDE databases, offline OAuth and quota responses, independent accounts at 75% and 10%, leading identity and expanded account panel |
+| pi | Local JSONL session, two models, 3,500 tokens, $0.75 and a plain reading without a countdown |
+
+The test substitutes HTTP, CLI and keyring boundaries. SQLite, jq, adapter
+processes, history files and Quickshell rendering run locally. It does not
+log into a real account or spend reset credits. The four journeys measure
+provider coverage for these scenarios only. Separate adapter suites exercise
+additional authentication, cache, profile, pricing and malformed-input cases.
 
 ## QML runtime smoke
 
@@ -97,8 +154,7 @@ precision, unavailable-rate fallback and currency changes during an active reque
 
 `tests/test-widget-runtime.sh` instantiates the actual widget, both bar pills,
 extracted dashboard, settings body and settings window with real Dux Shell imports and
-fixture-only provider scripts. Its isolated HOME/no-credential environment never
-opens visible windows. It checks empty-provider bindings and live BRL→USD changes.
+fixture provider scripts for the general smoke pass. Its default pass keeps the windows hidden. It checks empty-provider bindings and live BRL→USD changes.
 The entry point is also compiled through DMS-style cache-busted `file://...?...`
 URLs. It exercises the remaining-quota toggle, both pills, independent Claude
 profiles through actual refresh/retry processes, per-profile analytics, a separate
@@ -208,6 +264,11 @@ docker run --rm -e SANITIZER=address -e FUZZING_LANGUAGE=python -e FUZZING_ENGIN
 ```
 
 ## Statement coverage
+
+The badge measures shell statements only. It does not measure E2E, QML,
+JavaScript or the embedded jq programs. The QML smoke suite separately
+checks the shared selection and rounding rules, including ties, empty
+lists, missing timestamps and transitions between units.
 
 `scripts/coverage [OUTPUT_DIR]` runs every non-QML `tests/test-*.sh` suite
 under [kcov](https://github.com/SimonKagstrom/kcov), merges the runs and prints

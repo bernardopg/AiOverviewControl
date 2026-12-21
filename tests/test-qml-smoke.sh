@@ -6,7 +6,7 @@ command -v qs >/dev/null || { echo 'QML smoke requires Quickshell (qs)' >&2; exi
 TMP="$(mktemp -d)"
 pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
-cp "$ROOT/LocalAnalyticsReader.qml" "$ROOT/lib/BarWindows.js" "$ROOT/ClaudeProfiles.js" "$ROOT/detect/ProviderDetect.js" "$ROOT/accounts/AntigravityAccounts.js" "$TMP/"
+cp "$ROOT/presentation/Quota.js" "$ROOT/LocalAnalyticsReader.qml" "$ROOT/lib/BarWindows.js" "$ROOT/ClaudeProfiles.js" "$ROOT/detect/ProviderDetect.js" "$ROOT/accounts/AntigravityAccounts.js" "$TMP/"
 python3 - "$ROOT/AiOverviewControlWidget.qml" "$TMP/ProviderOrder.js" <<'PY'
 import re, sys
 from pathlib import Path
@@ -29,6 +29,7 @@ SH
 cat > "$TMP/shell.qml" <<'QML'
 import QtQuick
 import Quickshell
+import "Quota.js" as Quota
 import "ProviderOrder.js" as ProviderOrder
 import "BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
@@ -140,6 +141,30 @@ ShellRoot {
         return bad < 0;
     }
     // Issue #86: one provider can put several quota windows in the bar.
+    function presentationOk() {
+        const ids = ["codex", "claude", "deepseek"];
+        const choose = (mode, scores, custom = []) => Quota.select(mode, ids, custom, id => id,
+            id => scores[ids.indexOf(id)]).join();
+        const checks = [
+            choose("auto", [1, 2, 0]) === "codex,claude",
+            choose("auto", [0, 0, 0]) === ids.join(),
+            choose("top", [80, 80, 30]) === "codex",
+            choose("top", [0, 20, 0]) === "claude",
+            choose("custom", [], [" CLAUDE ", "none", "codex"]) === "claude,codex",
+            choose("custom", [], ["missing"]) === "",
+            Quota.select("top", [], [], id => id, () => 0).length === 0,
+            Quota.remaining(null, 1) === null && Quota.remaining("bad", 1) === null,
+            Quota.remaining(5, 10) === 0 && Quota.remaining(60010, 10) === 1,
+            Quota.units(0.01).m === 1 && Quota.units(59.5).h === 1,
+            Quota.units(1439.5).d === 1 && Quota.units(1500).h === 1,
+            Quota.units(Quota.sampleMinutes(300)).m === 55,
+            Quota.units(Quota.sampleMinutes(10080)).h === 22,
+            Quota.units(Quota.sampleMinutes(43200)).d === 14
+        ];
+        if (checks.indexOf(false) >= 0) console.error("SMOKE FAIL: presentation " + checks.indexOf(false));
+        return checks.every(ok => ok);
+    }
+
     function barWindowsOk() {
         const usage = {
             primary: {usedPercent: 45, windowMinutes: 300},
@@ -319,7 +344,7 @@ ShellRoot {
         return bad < 0;
     }
     Component.onCompleted: {
-        if (!claudeDetailsOk() || !barWindowsOk() || !paceOk() || !detectOk() || !antigravityAccountsOk()) return;
+        if (!presentationOk() || !claudeDetailsOk() || !barWindowsOk() || !paceOk() || !detectOk() || !antigravityAccountsOk()) return;
         const pins = ["codex", "claude", "kimi-code"];
         if (ProviderOrder.reorderedPins(pins, "kimi-code", "codex").join(",") !== "kimi-code,codex,claude"
             || ProviderOrder.reorderedPins(pins, "codex", "kimi-code").join(",") !== "claude,codex,kimi-code"

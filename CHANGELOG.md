@@ -6,7 +6,25 @@
 
 - **Reset time** in **Settings → Bar pill** shows a countdown beside each quota or a thin line for elapsed time below it. Both options work on horizontal and vertical bars, with a live preview. The default is off. Thanks to [@guidi-injenia](https://github.com/guidi-injenia) for the suggestion in [#161](https://github.com/bernardopg/AiOverviewControl/issues/161).
 
+- Search translated settings and jump to any section. The standalone window offers a floating preview while you scroll. Diagnostics now run one selected check at a time with a local pass/fail result.
+
+### Fixed
+
+- The AI quotas card now matches the pill for OpenRouter key balances and OpenCode Console balances with a credit limit or top-up baseline. The usage bar stays visible and is empty at zero usage.
+- Short dashboard windows now scroll to the last provider’s controls even when the compositor allocates less than the requested height.
+
+- Retry updates the dashboard error count and refreshes the selected provider's local telemetry without waiting for the next scheduled refresh.
+
+- History graphs reveal a cached line instead of repainting every frame. Bulk settings changes skip simultaneous icon transitions and daily bars respect reduced motion.
+
+- The preview follows the bar's automatic selection, shows every vertical entry in a scrollable strip and uses the same reset rounding. Empty quotas draw no fill, the 9Router icon keeps its numeral and the dashboard explains its pace markers.
+- Closed settings windows stop polling history. Bulk section changes avoid repeated layout animations, and the plugin respects reduced motion. Checkout installation includes both shared presentation directories.
+
 ### CI
+
+- Exercise Codex / ChatGPT, Claude, Antigravity and pi from unavailable sessions through recovery, both bar layouts, expanded cards and Dash snapshots with the native adapters.
+
+- Exercise the settings window with pointer and keyboard events, verify every preference across a process restart, check eight rendered states and report animation timings separately from shell statement coverage.
 
 - Updated github/codeql-action/upload-sarif to 4.39.6 for the Scorecard workflow.
 

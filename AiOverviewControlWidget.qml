@@ -9,6 +9,7 @@ import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
 import "bar"
+import "presentation/Quota.js" as Quota
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
 import "accounts/AntigravityAccounts.js" as AntigravityAccounts
@@ -275,50 +276,8 @@ PluginComponent {
     // empty slots are discarded so a typo can never blank the bar.
     readonly property var barWindowOverrideMap: BarWindows.parseOverrides(barWindowOverrides, id => notificationProviderId(id))
 
-    readonly property var pillDisplayProviders: {
-        if (pillMode === "top") {
-            // Single most-critical provider: highest displayed usage wins.
-            // pillPercentFor honors barWindowOverrides, so "top" ranks by the
-            // exact number the user sees in the bar.
-            let best = null;
-            let bestPercent = -1;
-            for (let i = 0; i < successfulProviders.length; i++) {
-                const percent = pillPercentFor(successfulProviders[i]);
-                if (percent > bestPercent) {
-                    bestPercent = percent;
-                    best = successfulProviders[i];
-                }
-            }
-            return best ? [best] : [];
-        }
-        if (pillMode === "custom") {
-            const ids = pillProviders.split(",");
-            const result = [];
-            for (let i = 0; i < ids.length; i++) {
-                const id = ids[i].trim().toLowerCase();
-                if (id.length === 0)
-                    continue;
-                for (let j = 0; j < providers.length; j++) {
-                    if (providers[j] && providers[j].provider === id && !providers[j].error) {
-                        result.push(providers[j]);
-                        break;
-                    }
-                }
-            }
-            // Custom mode is strict: never widen the pill by silently falling
-            // back to every successful provider when the chosen subset has no
-            // current data.
-            return result;
-        }
-        // auto: show all with usedPercent > 0, else all successful
-        const active = [];
-        for (let i = 0; i < successfulProviders.length; i++) {
-            if (pillPercentFor(successfulProviders[i]) > 0) {
-                active.push(successfulProviders[i]);
-            }
-        }
-        return active.length > 0 ? active : successfulProviders;
-    }
+    readonly property var pillDisplayProviders: Quota.select(pillMode, successfulProviders,
+        pillProviders.split(","), item => item.provider, item => pillPercentFor(item))
 
     readonly property var providerData: {
         for (let i = 0; i < pinnedProviders.length; i++) {
@@ -599,14 +558,14 @@ PluginComponent {
     }
 
     function formatTimeUntil(isoDate) {
-        if (!isoDate) {
-            return "";
-        }
-        const diff = new Date(isoDate).getTime() - Date.now();
-        if (diff <= 0) {
-            return t("time.now", "now");
-        }
-        return formatMinutes(Math.floor(diff / 60000));
+        staleTickMs;
+        const left = Quota.remaining(isoDate, Date.now());
+        if (left === null) return "";
+        if (left === 0) return t("time.now", "now");
+        const parts = Quota.units(left);
+        if (parts.d !== undefined) return t("time.days_hours", "{d}d {h}h", parts);
+        if (parts.h !== undefined) return t("time.hours_minutes", "{h}h {m}m", parts);
+        return t("time.minutes", "{m}m", parts);
     }
 
     // Presentation only: ranking, warnings, notifications and history use consumption.
@@ -1413,10 +1372,8 @@ PluginComponent {
         return best;
     }
 
-    // A prepaid balance window: the adapter marks it `isBalance` and puts the
-    // formatted amount in displayValue. Its usedPercent only says whether the
-    // balance is used up (0 or 100), so the bar shows the amount instead of a
-    // percentage that would read "100% left" for any non-empty balance.
+    // A balance always displays its formatted amount. Only a measured
+    // balance also has a meaningful usage percentage.
     function isBalanceWindow(windowData) {
         return !!windowData && windowData.isBalance === true
             && windowData.displayValue !== undefined && windowData.displayValue !== null
@@ -1947,6 +1904,20 @@ PluginComponent {
         return "flat";
     }
 
+    function updateProviderErrors() {
+        if (root.successfulProviders.length === 0 && root.errorProviders.length > 0) {
+            root.hasError = true;
+            const firstErr = root.errorProviders[0].error;
+            const firstErrMsg = (firstErr && typeof firstErr === "object") ? firstErr.message : (typeof firstErr === "string" ? firstErr : "");
+            root.errorMessage = firstErrMsg || t("error.fetch_failed", "Failed to fetch usage from providers.");
+        } else {
+            root.hasError = false;
+            root.errorMessage = root.errorProviders.length > 0 ? t("error.providers_need_attention", "{count} provider(s) need attention.", {
+                count: root.errorProviders.length
+            }) : "";
+        }
+    }
+
     function retryProvider(providerId) {
         if (procRetry.running)
             return;
@@ -1955,6 +1926,7 @@ PluginComponent {
         procRetry.environment = adapterEnvironment();
         procRetry.command = ["bash", providerUsageScript, retryingProviderId, copilotUsageScript];
         procRetry.running = true;
+        refreshAnalytics([retryingProviderId]);
     }
 
     function checkNotifications() {
@@ -2114,8 +2086,9 @@ PluginComponent {
                 percent: window ? Math.max(0, Math.min(100, Number(window.usedPercent) || 0)) : null,
                 windowMinutes: window && window.windowMinutes ? Number(window.windowMinutes) : null,
                 resetsAt: window && window.resetsAt ? String(window.resetsAt) : null,
-                // A plain reading shows its amount, neutral and without a bar.
-                balance: isPlainReading(window) ? plainReadingText(window) : null
+                // Preserve the amount independently of the bar and usage colours.
+                balance: isBalanceWindow(window) || isPlainReading(window) ? plainReadingText(window) : null,
+                hasLimit: !!window && window.hasLimit === true
             });
         }
         // Pinned first, then the most used; failed providers last.
@@ -2262,17 +2235,7 @@ PluginComponent {
                     }
                     root.providers = flattened;
 
-                    if (root.successfulProviders.length === 0 && root.errorProviders.length > 0) {
-                        root.hasError = true;
-                        const firstErr = root.errorProviders[0].error;
-                        const firstErrMsg = (firstErr && typeof firstErr === "object") ? firstErr.message : (typeof firstErr === "string" ? firstErr : "");
-                        root.errorMessage = firstErrMsg || t("error.fetch_failed", "Failed to fetch usage from providers.");
-                    } else {
-                        root.hasError = false;
-                        root.errorMessage = root.errorProviders.length > 0 ? t("error.providers_need_attention", "{count} provider(s) need attention.", {
-                            count: root.errorProviders.length
-                        }) : "";
-                    }
+                    root.updateProviderErrors();
                     const nowMs = Date.now();
                     root.lastUpdated = Qt.formatDateTime(new Date(), "hh:mm:ss");
                     root.lastUpdatedMs = nowMs;
@@ -2375,6 +2338,7 @@ PluginComponent {
                         }
                     }
                     root.providers = next;
+                    root.updateProviderErrors();
                     root.checkNotifications();
                 }
             } catch (error) {
@@ -2400,23 +2364,27 @@ PluginComponent {
         usageCommand = ["bash", providerUsageScript, selectedProviders.join(","), copilotUsageScript];
         procUsage.running = true;
         usageTimeout.restart();
-        if (root.selectedProviders.indexOf("9router") >= 0)
+        refreshAnalytics(selectedProviders);
+    }
+
+    function refreshAnalytics(ids) {
+        if (ids.indexOf("9router") >= 0)
             nineReader.refresh();
-        if (root.selectedProviders.indexOf("pi") >= 0)
+        if (ids.indexOf("pi") >= 0)
             piReader.refresh();
-        if (root.selectedProviders.indexOf("omp") >= 0 || root.selectedProviders.indexOf("oh-my-pi") >= 0)
+        if (ids.indexOf("omp") >= 0 || ids.indexOf("oh-my-pi") >= 0)
             ompReader.refresh();
-        if (["t3code", "t3", "t3-code"].some(id => root.selectedProviders.indexOf(id) >= 0))
+        if (["t3code", "t3", "t3-code"].some(id => ids.indexOf(id) >= 0))
             t3codeReader.refresh();
-        if (["goose", "goose-cli"].some(id => root.selectedProviders.indexOf(id) >= 0))
+        if (["goose", "goose-cli"].some(id => ids.indexOf(id) >= 0))
             gooseReader.refresh();
-        if (["droid", "factory", "factory-droid"].some(id => root.selectedProviders.indexOf(id) >= 0))
+        if (["droid", "factory", "factory-droid"].some(id => ids.indexOf(id) >= 0))
             droidReader.refresh();
-        if (root.selectedProviders.indexOf("codex") >= 0)
+        if (ids.indexOf("codex") >= 0)
             codexReader.refresh();
-        if (root.selectedProviders.indexOf("opencode") >= 0)
+        if (ids.indexOf("opencode") >= 0)
             opencodeReader.refresh();
-        if (root.selectedProviders.indexOf("hermes") >= 0)
+        if (ids.indexOf("hermes") >= 0)
             hermesReader.refresh();
     }
 
@@ -2536,7 +2504,7 @@ PluginComponent {
         interval: 10000
         running: root.binaryReady
         repeat: true
-        onTriggered: root.staleTickMs = Date.now()
+        onTriggered: root.staleTickMs++
     }
 
     // ── In-popout navigation ──────────────────────────────────────────────────
@@ -2577,7 +2545,7 @@ PluginComponent {
         // Wait out the card's implicitHeight expand/collapse animation (220ms)
         // so positions are settled before we measure and scroll.
         id: scrollFocusTimer
-        interval: 260
+        interval: SettingsData.reduceMotion ? 1 : 260
         repeat: false
         onTriggered: {
             const id = root.pendingScrollProviderId;

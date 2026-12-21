@@ -54,15 +54,18 @@ DashCardComponent {
         return Theme.success;
     }
 
-    // A plain reading (a balance or spend with no cap, budget or limit to
-    // compare with) shows its amount in the content colour and no bar; only
-    // a used-up balance is an error.
+    // The snapshot also uses balance for formatted local telemetry.
     function isBalance(item) {
         return !!item && typeof item.balance === "string" && item.balance.length > 0;
     }
 
+    function isPlainReading(item) {
+        // Older snapshots only set balance for readings without a cap.
+        return isBalance(item) && item.hasLimit !== true;
+    }
+
     function itemColor(item) {
-        if (isBalance(item))
+        if (isPlainReading(item))
             return Number(item.percent) >= 100 ? Theme.error : root.contentColor;
         return usageColor(item.percent);
     }
@@ -204,14 +207,14 @@ DashCardComponent {
                 }
 
                 Rectangle {
-                    visible: !root.isBalance(modelData)
+                    visible: !root.isPlainReading(modelData)
                     width: parent.width
                     height: Theme.spacingS
                     radius: height / 2
                     color: root.chipColor
 
                     Rectangle {
-                        width: modelData.error ? 0 : Math.max(height, parent.width * (Number(modelData.percent) || 0) / 100)
+                        width: modelData.error || !(modelData.percent > 0) ? 0 : Math.max(height, parent.width * Number(modelData.percent) / 100)
                         height: parent.height
                         radius: height / 2
                         color: root.usageColor(modelData.percent)
