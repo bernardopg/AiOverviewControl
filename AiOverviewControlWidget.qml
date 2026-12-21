@@ -1372,10 +1372,8 @@ PluginComponent {
         return best;
     }
 
-    // A prepaid balance window: the adapter marks it `isBalance` and puts the
-    // formatted amount in displayValue. Its usedPercent only says whether the
-    // balance is used up (0 or 100), so the bar shows the amount instead of a
-    // percentage that would read "100% left" for any non-empty balance.
+    // A balance always displays its formatted amount. Only a measured
+    // balance also has a meaningful usage percentage.
     function isBalanceWindow(windowData) {
         return !!windowData && windowData.isBalance === true
             && windowData.displayValue !== undefined && windowData.displayValue !== null
@@ -2088,8 +2086,9 @@ PluginComponent {
                 percent: window ? Math.max(0, Math.min(100, Number(window.usedPercent) || 0)) : null,
                 windowMinutes: window && window.windowMinutes ? Number(window.windowMinutes) : null,
                 resetsAt: window && window.resetsAt ? String(window.resetsAt) : null,
-                // A plain reading shows its amount, neutral and without a bar.
-                balance: isPlainReading(window) ? plainReadingText(window) : null
+                // Preserve the amount independently of the bar and usage colours.
+                balance: isBalanceWindow(window) || isPlainReading(window) ? plainReadingText(window) : null,
+                hasLimit: !!window && window.hasLimit === true
             });
         }
         // Pinned first, then the most used; failed providers last.

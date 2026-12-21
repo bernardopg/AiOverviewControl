@@ -100,7 +100,17 @@ ShellRoot {
                 const scroll = input.findChild(dashboard.item, "provider-dashboard-scroll");
                 const y = button.mapToItem(scroll.contentItem, 0, 0).y;
                 scroll.contentY = Math.max(0, Math.min(y - 100, scroll.contentHeight - scroll.height));
-                input.mouseClick(button);
+                // Let the Flickable settle before QtTest maps the click to
+                // window coordinates on short headless displays.
+                suite.stage = "click";
+            } else if (stage === "click") {
+                const button = input.findChild(dashboard.item, "provider-retry-" + id);
+                const scroll = input.findChild(dashboard.item, "provider-dashboard-scroll");
+                const center = button.mapToItem(scroll, button.width / 2, button.height / 2);
+                suite.check(center.y > 0 && center.y < scroll.height, "outside viewport " + id + " " + center.y);
+                const point = button.mapToItem(frame, button.width / 2, button.height / 2);
+                suite.check(point.y > 0 && point.y < frame.height, "retry below window " + id);
+                input.mouseClick(button, button.width / 2, button.height / 2);
                 suite.stage = "recovered";
             } else if (stage === "recovered") {
                 suite.check(!suite.row(id).error && widget.successfulProviders.length === suite.index + 1, "retry failed " + id);

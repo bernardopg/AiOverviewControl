@@ -320,7 +320,8 @@ PopoutComponent {
 
             Item {
                 width: parent.width
-                implicitHeight: root.popoutHeight - brandHeader.height - Theme.spacingM - Theme.spacingXL
+                // A compositor can allocate less than the requested popout height.
+                implicitHeight: Math.max(0, Math.min(popout.height, root.popoutHeight) - brandHeader.height - Theme.spacingM - Theme.spacingXL)
 
                 ResetConfirmOverlay {
                     anchors.fill: parent

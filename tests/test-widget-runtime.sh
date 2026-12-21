@@ -258,6 +258,29 @@ ShellRoot {
                     || settings.previewUsage("ori").primary.hasLimit !== false) {
                     console.error("SMOKE FAIL: plain reading windows"); return;
                 }
+                // The amount and the usage scale are independent. Exercise the
+                // actual snapshot writer and the same reader used by both sizes.
+                widget.providers = [
+                    {provider: "openrouter", usage: {primary: capped}},
+                    {provider: "opencode-console", usage: {primary: Object.assign({}, capped, {usedPercent: 62, displayValue: "$19.00"})}},
+                    {provider: "deepseek", usage: {primary: plain}},
+                    {provider: "t3code", usage: {primary: reading}},
+                    {provider: "codex", usage: {primary: budget}}
+                ];
+                const snapshot = widget.dashSnapshot();
+                for (const provider of widget.providers) {
+                    const item = snapshot.items.find(i => i.id === provider.provider);
+                    const window = provider.usage.primary;
+                    if (!item || dashCard.itemValue(item) !== widget.pillText(provider)
+                        || dashCard.isPlainReading(item) !== widget.isPlainReading(window)
+                        || item.percent !== window.usedPercent
+                        || (!widget.isPlainReading(window) && !Qt.colorEqual(dashCard.itemColor(item), dashCard.usageColor(item.percent)))) {
+                        console.error("SMOKE FAIL: Dash balance mismatch", provider.provider); return;
+                    }
+                }
+                if (!dashCard.isPlainReading({balance: "$2.00", percent: 0})) {
+                    console.error("SMOKE FAIL: legacy Dash snapshot"); return;
+                }
                 // Pace: 2 h into a 5 h window, 25% used is under the 40%
                 // even line (tick, no flame); a 60% tertiary window is
                 // heading for exhaustion before its reset (tick and flame).

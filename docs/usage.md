@@ -67,7 +67,11 @@ overview, hover the page icon, click the pencil, then **Add widget**.
   usage bar each; wide or tall cards add the reset time.
 - The card follows **Show remaining quota** and the same usage colours as the
   pill. A plain balance or reading lists its amount in the neutral colour,
-  without a bar. In edit mode its options set how many providers to list and the tone.
+  without a bar. OpenRouter **Key balance** and OpenCode Console balances
+  measured against a credit limit or a top-up show the remaining amount in
+  both card sizes. Larger cards keep the coloured bar showing the share used.
+  **Show remaining quota** never converts an amount into a percentage.
+  In edit mode its options set how many providers to list and the tone.
 - Dux Shell draws the card name and its options, so they follow the Dux Shell language
   (**Settings → Locale**), not the plugin's **Language** setting.
 - It reads the snapshot the bar widget writes after each refresh
@@ -156,7 +160,8 @@ in `~/.zshrc` is not found; see
   **stale since HH:MM:SS** to its tooltip. While an adapter backs off a
   rate-limited or failing endpoint, the card's **Updated** line and the tooltip
   add **Rate limited · next try HH:MM** (or **Endpoint failing**). Failed cards
-  offer a provider-specific retry. Retry updates the error count and requests
+  offer a provider-specific retry. On short screens, scroll the provider list
+  to reach the last card’s controls. Retry updates the error count and requests
   fresh local analytics for that provider. A successful retry clears the
   global failure state even if other providers still need attention.
 - Expanded cards show the available windows, credits, source, identity, and

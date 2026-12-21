@@ -10,6 +10,9 @@
 
 ### Fixed
 
+- The AI quotas card now matches the pill for OpenRouter key balances and OpenCode Console balances with a credit limit or top-up baseline. The usage bar stays visible and is empty at zero usage.
+- Short dashboard windows now scroll to the last provider’s controls even when the compositor allocates less than the requested height.
+
 - Retry updates the dashboard error count and refreshes the selected provider's local telemetry without waiting for the next scheduled refresh.
 
 - History graphs reveal a cached line instead of repainting every frame. Bulk settings changes skip simultaneous icon transitions and daily bars respect reduced motion.
