@@ -6,7 +6,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/plugin/scripts"
 cp "$ROOT/scripts/reload-plugin" "$TMP/plugin/scripts/"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$ROOT/presentation" "$TMP/plugin/"
+cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/pill" "$ROOT/presentation" "$TMP/plugin/"
 cp -R "$ROOT/i18n" "$TMP/plugin/"
 RELOAD="$TMP/plugin/scripts/reload-plugin"
 export QS_CALLS="$TMP/qs-calls"
@@ -38,11 +38,11 @@ if bash "$RELOAD" > "$TMP/invalid-json.log" 2>&1; then
 fi
 [[ ! -s "$QS_CALLS" ]] || { echo 'FAIL: invalid JSON reached the running shell' >&2; exit 1; }
 cp "$ROOT/i18n/en.json" "$TMP/plugin/i18n/en.json"
-rm "$TMP/plugin/bar/QuotaValue.qml"
+rm "$TMP/plugin/pill/QuotaValue.qml"
 if bash "$RELOAD" > "$TMP/missing-value.log" 2>&1 || [[ -s "$QS_CALLS" ]]; then
-  echo 'FAIL: reload accepted a missing bar component' >&2; exit 1
+  echo 'FAIL: reload accepted a missing pill component' >&2; exit 1
 fi
-cp "$ROOT/bar/QuotaValue.qml" "$TMP/plugin/bar/"
+cp "$ROOT/pill/QuotaValue.qml" "$TMP/plugin/pill/"
 mv "$TMP/plugin/presentation/Quota.js" "$TMP/quota.backup"
 if bash "$RELOAD" > "$TMP/missing-selection.log" 2>&1 || [[ -s "$QS_CALLS" ]]; then
   echo 'FAIL: reload accepted a missing shared selection module' >&2; exit 1

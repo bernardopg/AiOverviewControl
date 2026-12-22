@@ -9,7 +9,7 @@ import qs.Widgets
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import qs.Modules.DDash
-import "bar"
+import "pill"
 import "presentation/Quota.js" as Quota
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
@@ -2475,7 +2475,7 @@ PluginSettings {
         { label: t("settings.test_health", "Check provider prerequisites"), args: [_pluginDir + "/providers/get-provider-health", selectedIds.join(",")] },
         { label: t("settings.test_export", "Export usage history to CSV"), args: [_pluginDir + "/providers/export-usage-history", "csv"] },
         { label: t("settings.test_deps", "Check core dependencies"), cmd: "command -v bash jq curl sqlite3 codex claude pi omp t3code goose droid hc ori gh gcloud ollama" },
-        { label: t("settings.test_qml", "Validate QML"), cmd: "qmllint " + ["AiOverviewControlWidget.qml", "AiOverviewControlSettings.qml", "AiOverviewSettingsWindow.qml", "DashboardContent.qml", "bar/QuotaValue.qml"].map(name => shellQuote(_pluginDir + "/" + name)).join(" ") }
+        { label: t("settings.test_qml", "Validate QML"), cmd: "qmllint " + ["AiOverviewControlWidget.qml", "AiOverviewControlSettings.qml", "AiOverviewSettingsWindow.qml", "DashboardContent.qml", "pill/QuotaValue.qml"].map(name => shellQuote(_pluginDir + "/" + name)).join(" ") }
     ]
     property int checkIndex: 0
     readonly property bool canRunCheck: !!diagnostics[checkIndex].args && !diagnostics[checkIndex].args[0].endsWith("/export-usage-history")
@@ -3330,6 +3330,7 @@ PluginSettings {
                                                         }
 
                                                         StyledText {
+                                                            id: previewTag
                                                             visible: previewEntry.windows.length > 1
                                                             text: root.previewWindowTag(previewWindow.modelData)
                                                             color: Theme.surfaceVariantText
@@ -3340,6 +3341,7 @@ PluginSettings {
 
                                                         QuotaValue {
                                                             quota: previewWindow.modelData
+                                                            label: previewTag
                                                             t: root.t
                                                             mode: preview.resetMode
                                                             sample: true

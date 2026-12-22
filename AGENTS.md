@@ -170,7 +170,9 @@ directory's file list the first time it loads the plugin: a QML/JS file added
 to an existing runtime directory fails with `File name case mismatch` until a
 restart (issue #92). Put a new module in a new directory, never next to the
 existing ones; `tests/test-hot-upgrade-layout.sh` freezes the root, `lib/` and
-`detect/`.
+`detect/`. The engine also keeps child components it already compiled, so a new
+property on one (`pill/QuotaValue.qml`) breaks the reloaded widget: move that
+component to a new directory in the same change.
 
 ## Release
 

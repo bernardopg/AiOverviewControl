@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 2.11.1 - 2026-12-22
+
+[Release guide](docs/releases/2.11.1.md) · [Bar pill](docs/usage.md#the-dankbar-pill) · [Installation](docs/installation.md)
+
+### Changed
+
+- **Time progress** now runs under the `5h` and `7d` tags as well as the percentage, so the line is wider and easier to read. The percentage also stays level with its tag on horizontal bars. Thanks to [@guidi-injenia](https://github.com/guidi-injenia) for the follow-up in [#161](https://github.com/bernardopg/AiOverviewControl/issues/161).
+
+### CI
+
+- Check that the shared quota component keeps its properties, so a running shell can load the next update without a restart.
 - Update the ClusterFuzzLite Python builder to the December 14 OSS-Fuzz image after its seven-day quarantine.
 - Validate release link paths component by component and enforce the seven-day OSS-Fuzz image quarantine using registry upload times.
 

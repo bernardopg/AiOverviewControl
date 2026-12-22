@@ -54,9 +54,15 @@ accounts_actual="$(list 'accounts/*')"
   || fail "accounts/ runtime files changed; put a new module in a new directory:
 $(diff <(printf '%s\n' "$accounts_expected") <(printf '%s\n' "$accounts_actual") || true)"
 
-[ "$(list 'bar/*')" = "QuotaValue.qml" ] || fail "bar/ runtime files changed; put new modules in a new directory"
+[ "$(list 'pill/*')" = "QuotaValue.qml" ] || fail "pill/ runtime files changed; put new modules in a new directory"
+# A running shell also keeps the compiled QuotaValue.qml it already loaded, so a
+# reloaded widget that sets a property added since fails with "Cannot assign to
+# non-existent property". 2.11.1 moved it out of bar/ when it gained `label`.
+interface="$(sed -nE 's/^    (required )?property [A-Za-z]+ ([a-z][A-Za-z]*).*/\2/p' "$ROOT/pill/QuotaValue.qml" | xargs)"
+[ "$interface" = "quota mode t vertical tick sample label" ] \
+  || fail "QuotaValue.qml properties changed ($interface); move it to a new directory and update this list"
 for host in AiOverviewControlWidget.qml AiOverviewControlSettings.qml; do
-  grep -q '^import "bar"$' "$ROOT/$host" || fail "$host does not import bar/"
+  grep -q '^import "pill"$' "$ROOT/$host" || fail "$host does not import pill/"
 done
 
 [ "$(list 'presentation/*')" = "Quota.js" ] || fail "presentation/ runtime files changed"
@@ -64,14 +70,14 @@ done
 # Every QML/JavaScript directory the plugin loads from is one of those above.
 dirs="$(git -C "$ROOT" ls-files -- '*.qml' '*.js' | grep -vE '^(tests|scripts|docs|\.github)/' \
   | sed -n 's|/[^/]*$||p' | LC_ALL=C sort -u)"
-[ "$dirs" = "$(printf 'accounts\nbar\ndetect\nlib\npresentation')" ] || fail "unexpected runtime directories: $dirs"
+[ "$dirs" = "$(printf 'accounts\ndetect\nlib\npill\npresentation')" ] || fail "unexpected runtime directories: $dirs"
 
 # Every relative import names a file that exists with that exact spelling.
 while IFS= read -r line; do
   file="${line%%:*}"
   target="$(sed -E 's/^[^"]*"([^"]+)".*/\1/' <<<"${line#*:}")"
   [ -f "$ROOT/$(dirname "$file")/$target" ] || fail "$file imports missing $target"
-done < <(cd "$ROOT" && grep -HE '^import "[^"]+\.(js|qml)"' -- *.qml lib/*.js presentation/*.js bar/*.qml detect/*.qml accounts/*.js 2>/dev/null || true)
+done < <(cd "$ROOT" && grep -HE '^import "[^"]+\.(js|qml)"' -- *.qml lib/*.js presentation/*.js pill/*.qml detect/*.qml accounts/*.js 2>/dev/null || true)
 grep -q '^import "lib/BarWindows.js" as BarWindows$' "$ROOT/AiOverviewControlWidget.qml" \
   || fail "widget does not import lib/BarWindows.js"
 grep -q '^import "lib/BarWindows.js" as BarWindows$' "$ROOT/AiOverviewControlSettings.qml" \

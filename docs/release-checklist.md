@@ -36,7 +36,7 @@ shellcheck -S warning tests/*.sh scripts/package-release scripts/render-contribu
   scripts/reload-plugin .githooks/pre-push
 for test in tests/test-*.sh; do bash "$test"; done
 AIOC_COVERAGE_MIN=97 AIOC_COVERAGE_BADGE=check scripts/coverage
-QT_FORCE_STDERR_LOGGING=1 qmllint *.qml bar/*.qml detect/*.qml tests/*.qml
+QT_FORCE_STDERR_LOGGING=1 qmllint *.qml pill/*.qml detect/*.qml tests/*.qml
 actionlint
 for f in i18n/*.json; do jq -e . "$f" >/dev/null; done
 git diff --check

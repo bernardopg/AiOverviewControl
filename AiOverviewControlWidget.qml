@@ -8,7 +8,7 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
-import "bar"
+import "pill"
 import "presentation/Quota.js" as Quota
 import "lib/BarWindows.js" as BarWindows
 import "ClaudeProfiles.js" as ClaudeProfiles
@@ -2687,6 +2687,7 @@ PluginComponent {
                                 }
 
                                 StyledText {
+                                    id: windowTag
                                     objectName: "pill-window-tag"
                                     text: root.pillWindowTag(pillWindow.modelData)
                                     color: Theme.surfaceVariantText
@@ -2697,6 +2698,7 @@ PluginComponent {
 
                                 QuotaValue {
                                     quota: pillWindow.modelData
+                                    label: windowTag
                                     t: root.t
                                     mode: root.pillResetMode
                                     tick: root.staleTickMs

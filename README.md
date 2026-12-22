@@ -195,8 +195,9 @@ The full list, data sources, and credentials are in [Providers](./docs/providers
 
 ## 📚 Documentation
 
-[Version 2.11.0](./docs/releases/2.11.0.md) adds a reset countdown or progress
-line to the bar. Search settings to find **Reset time**. Under **Dashboard**,
+[Version 2.11.1](./docs/releases/2.11.1.md) widens the time progress line in the
+bar. [Version 2.11.0](./docs/releases/2.11.0.md) added that line and a reset
+countdown. Search settings to find **Reset time**. Under **Dashboard**,
 choose how many providers to show and the tone of the
 [AI quotas card](./docs/usage.md#the-dashboard-card). The Dux Shell overview
 editor shares these options and controls the card size.

@@ -956,7 +956,7 @@ jobs:
         env:
           QMLLINT_BIN: ${{ steps.qmllint.outputs.bin }}
         run: |
-          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./bar/*.qml ./tests/*.qml
+          "$QMLLINT_BIN" ./*.qml ./detect/*.qml ./pill/*.qml ./tests/*.qml
 
       - name: No hardcoded install path in QML
         run: |
