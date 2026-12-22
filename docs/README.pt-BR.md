@@ -194,7 +194,9 @@ A lista completa, as fontes de dados e as credenciais estão em [Provedores](./p
 
 ## 📚 Documentação
 
-A [versão 2.11.1](./releases/2.11.1.md) alarga a linha de progresso do tempo na
+A [versão 2.11.2](./releases/2.11.2.md) mostra as opções novas na janela de
+configurações logo após a atualização. A
+[versão 2.11.1](./releases/2.11.1.md) alargou a linha de progresso do tempo na
 barra. A [versão 2.11.0](./releases/2.11.0.md) trouxe essa linha e a contagem
 regressiva até a renovação da cota. Use a busca nas
 configurações para encontrar a opção. Na seção do painel, ajuste a quantidade

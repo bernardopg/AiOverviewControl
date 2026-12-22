@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 2.11.2 - 2026-12-22
+
+[Release guide](docs/releases/2.11.2.md) · [Settings](docs/configuration.md) · [Troubleshooting](docs/troubleshooting.md)
+
+### Fixed
+
+- The settings window opened from the dashboard's gear button now shows new options right after an update. It could keep the page from the previous version until `dms restart`, so **Reset time** was missing there while **Settings → Plugins** showed it. Thanks to [@guidi-injenia](https://github.com/guidi-injenia) for spotting the pattern in [#169](https://github.com/bernardopg/AiOverviewControl/pull/169#issuecomment-7956490702).
+
 ## 2.11.1 - 2026-12-22
 
 [Release guide](docs/releases/2.11.1.md) · [Bar pill](docs/usage.md#the-dankbar-pill) · [Installation](docs/installation.md)

@@ -57,7 +57,8 @@ Item {
 
     Loader {
         id: readerLoader
-        Component.onCompleted: setSource(Qt.resolvedUrl("LocalAnalyticsReader.qml"), {
+        // Its own query, so a reload does not reuse the reader compiled before an update.
+        Component.onCompleted: setSource(Qt.resolvedUrl("LocalAnalyticsReader.qml") + "?v=" + Date.now(), {
             providerId: "currency",
             scriptPath: formatter.scriptPath,
             timeoutMs: 25000
