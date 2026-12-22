@@ -82,6 +82,10 @@ grep -q '^import "lib/BarWindows.js" as BarWindows$' "$ROOT/AiOverviewControlWid
   || fail "widget does not import lib/BarWindows.js"
 grep -q '^import "lib/BarWindows.js" as BarWindows$' "$ROOT/AiOverviewControlSettings.qml" \
   || fail "settings do not import lib/BarWindows.js"
+# A Loader or createComponent on a plain plugin URL reuses the file a running
+# shell compiled before the update; the URL needs its own query.
+plain="$(cd "$ROOT" && grep -nE '(setSource|createComponent)\(Qt\.resolvedUrl\("[^"]+\.qml"\)[,)]' -- *.qml pill/*.qml detect/*.qml || true)"
+[ -z "$plain" ] || fail "QML loaded from a cached URL: $plain"
 for host in DashboardContent.qml AiOverviewControlSettings.qml; do
   grep -q '^import "detect"$' "$ROOT/$host" || fail "$host does not import detect/"
 done

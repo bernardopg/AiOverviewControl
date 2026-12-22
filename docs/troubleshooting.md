@@ -47,6 +47,13 @@ it loads straight after the update:
   same component URL.
 - `dms restart` always clears the cache.
 
+### A new option is missing from the settings window
+
+Up to 2.11.1, the window opened from the dashboard's gear button could keep the
+settings page of the version the shell started with. **Settings → Plugins →
+AiOverviewControl** shows the updated page. Run `dms restart` to refresh the
+window too.
+
 ## Codex
 
 ```bash

@@ -312,7 +312,9 @@ FloatingWindow {
                 // URL loading also works with an already-cached plugin qmldir.
                 x: Theme.spacingM
                 width: settingsFlick.width - Theme.spacingM - win.gutter
-                Component.onCompleted: setSource(Qt.resolvedUrl("AiOverviewControlSettings.qml"), {
+                // Its own query, like the widget's freshUrl(): the plain URL can
+                // return the page a running shell compiled before an update.
+                Component.onCompleted: setSource(Qt.resolvedUrl("AiOverviewControlSettings.qml") + "?v=" + Date.now(), {
                     pluginService: win.settingsService,
                     hostVisible: Qt.binding(() => win.visible),
                     showBrand: false

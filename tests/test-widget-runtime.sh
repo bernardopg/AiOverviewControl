@@ -103,6 +103,7 @@ SH
     chmod +x "$TMP/plugin/providers/get-codex-usage"
     XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" bash "$ROOT/tests/dash-card.sh" "$IMPORTS"
     XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" bash "$ROOT/tests/provider-e2e.sh" "$IMPORTS"
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" bash "$ROOT/tests/settings-reload.sh" "$IMPORTS"
     cp "$ROOT/tests/settings-window.qml" "$TMP/window.qml"
     captures="${AIOC_CAPTURE_DIR:-$TMP/captures}"
     mkdir -p "$captures"
