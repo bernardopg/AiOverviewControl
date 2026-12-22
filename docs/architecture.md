@@ -17,7 +17,7 @@ HeaderAction.qml                  Icon-only capsule button shared by the popout,
 AiOverviewSettingsWindow.qml      Standalone settings window and About window (hosts the settings page)
 AiOverviewDashCard.qml            Dashboard "AI quotas" card; reads dash-snapshot.json, never queries providers
 presentation/Quota.js             shared selection, remaining time and display units
-bar/QuotaValue.qml                horizontal and vertical quota values in the widget and preview
+pill/QuotaValue.qml               horizontal and vertical quota values in the widget and preview
 lib/BarWindows.js                 bar window selection: barWindowOverrides parsing and the windows the pill shows
 detect/DetectProvidersPanel.qml   Provider detection panel, shared by the dashboard sheet and the settings Providers group
 detect/ProviderDetect.js          Provider detection: sorts health evidence into ready / unverified / already tracked
@@ -187,7 +187,7 @@ All SQLite access is `-readonly`: the gateway keeps `state.db` live in WAL mode,
 | `historyRetention` | `2000` | Maximum local usage-history snapshots. |
 | `pinnedProviders` | empty | Provider IDs sorted before unpinned cards. |
 | `providerLogoColor` | current Dux Shell primary color | Monochrome tint for provider logos and notification icons. |
-| `pillResetMode` | `off` | The horizontal and vertical pills and their settings previews share `bar/QuotaValue.qml`. Countdown (`compact`) reads `resetsAt`, while `progress` also needs `windowMinutes`. The existing 10-second stale clock updates both without fetching usage. |
+| `pillResetMode` | `off` | The horizontal and vertical pills and their settings previews share `pill/QuotaValue.qml`. Countdown (`compact`) reads `resetsAt`, while `progress` also needs `windowMinutes`. The existing 10-second stale clock updates both without fetching usage. |
 | `pillTooltip` | `true` | Show the hover tooltip describing the bar pill's provider, window, percentage, and reset. |
 | `pillShowNames` | `true` | Render provider names in the horizontal bar pill; `false` keeps logo + percentage. |
 | `pillCompact` | `false` | Tighten the separator and entry spacing of the bar pill. |
@@ -230,7 +230,7 @@ for test in tests/*.sh; do bash -n "$test"; done
 bash -n scripts/package-release
 find providers -type f -print0 | xargs -0 shellcheck -S warning
 shellcheck -S warning tests/*.sh scripts/package-release
-QT_FORCE_STDERR_LOGGING=1 qmllint *.qml detect/*.qml bar/*.qml tests/settings-window.qml
+QT_FORCE_STDERR_LOGGING=1 qmllint *.qml detect/*.qml pill/*.qml tests/settings-window.qml
 ./providers/get-provider-health "codex,claude,copilot,pi" | jq .
 ./providers/get-provider-usage "codex,claude,copilot,pi" ./providers/get-copilot-usage | jq .
 ./providers/get-pi-analytics | jq .

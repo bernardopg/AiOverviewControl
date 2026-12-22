@@ -131,6 +131,11 @@ ShellRoot {
             if (key === "claudeProfiles" || key === "antigravityAccounts")
                 check(value && JSON.parse(value)[row[2]], "missing account " + key);
             else check(value === row[2], key + " expected " + row[2] + " got " + value);
+            if (key === "barWindowOverrides") {
+                const entry = find("preview-entry-claude");
+                const line = input.findChild(entry, "time-progress");
+                check(line && line.visible && line.width > line.parent.width, "preview line skips the length tag");
+            }
             verified[key] = true;
             index++;
             phase = 0;

@@ -41,7 +41,8 @@ AiOverviewControl is installed. For the setting keys themselves see
 - In **Settings → Bar pill → Reset time**, choose **Countdown** to see
   `5h 18% · 2h55m / 7d 3% · 6d22h`. On a vertical bar the time sits below
   each percentage. Choose **Time progress** for a neutral line that fills
-  from left to right as the window elapses. Half a line means half the time
+  from left to right as the window elapses. When a horizontal bar shows
+  several windows, the line also runs under each `5h` or `7d` tag. Half a line means half the time
   has passed, regardless of the percentage used or remaining. **Off** keeps
   the original layout. You can drag a long horizontal preview sideways.
   The clock updates locally between refreshes. A missing, invalid or past

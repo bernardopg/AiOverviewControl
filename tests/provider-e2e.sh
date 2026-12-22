@@ -5,7 +5,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{bin,home/.config/dms,cache,plugin/scripts}
-cp -R "$root"/*.qml "$root"/*.js "$root"/{plugin.json,qmldir,providers,lib,detect,accounts,bar,presentation,i18n,assets} "$tmp/plugin/"
+cp -R "$root"/*.qml "$root"/*.js "$root"/{plugin.json,qmldir,providers,lib,detect,accounts,pill,presentation,i18n,assets} "$tmp/plugin/"
 cp "$root/scripts/local-analytics.jq" "$tmp/plugin/scripts/"
 cp "$root/tests/provider-e2e.qml" "$tmp/window.qml"
 out="${AIOC_CAPTURE_DIR:-$tmp/shots}"

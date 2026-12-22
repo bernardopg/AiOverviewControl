@@ -31,7 +31,7 @@ pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/plugin/providers" "$TMP/home" "$TMP/bin"
 cp "$ROOT"/*.qml "$ROOT"/*.js "$ROOT/plugin.json" "$ROOT/qmldir" "$TMP/plugin/"
-cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/bar" "$ROOT/presentation" "$TMP/plugin/"
+cp -R "$ROOT/lib" "$ROOT/detect" "$ROOT/accounts" "$ROOT/pill" "$ROOT/presentation" "$TMP/plugin/"
 cp -R "$ROOT/i18n" "$ROOT/assets" "$TMP/plugin/"
 for name in get-provider-usage get-provider-health get-local-analytics get-claude-usage get-9router-analytics get-pi-analytics get-hermes-analytics get-usage-history get-history-stats get-exchange-rates record-usage-history; do
     printf '#!/bin/bash\nprintf '\''{"providers":[],"error":"fixture"}\\n'\''\n' > "$TMP/plugin/providers/$name"
@@ -341,7 +341,8 @@ ShellRoot {
                 resetControl.picked("progress");
                 widget.pluginData = service.data;
                 if (!number.tracked || Math.abs(number.elapsed - 0.4) > 0.01 || !verticalNumber.tracked
-                    || number.rightPadding || number.bottomPadding <= 0 || number.text !== "75%") {
+                    || number.rightPadding || number.bottomPadding || verticalNumber.bottomPadding <= 0
+                    || number.lead || verticalNumber.lead || number.text !== "75%") {
                     console.error("SMOKE FAIL: elapsed time must be independent of consumption"); return;
                 }
                 resetControl.picked("off");
@@ -656,6 +657,15 @@ ShellRoot {
                 widget.pillResetMode = "progress";
                 labels[0].quota = {resetsAt: labels[1].quota.resetsAt};
                 if (labels[0].tracked || !labels[1].tracked) { console.error("SMOKE FAIL: unknown duration"); return; }
+                // The line starts under the length tag and ends under the percentage.
+                windows[1].forceLayout();
+                const tag = input.findChild(windows[1], "pill-window-tag");
+                const line = input.findChild(labels[1], "time-progress");
+                const start = line.mapToItem(windows[1], 0, 0);
+                if (tag.width <= 0 || start.x !== tag.x || line.width !== labels[1].x + labels[1].width - tag.x
+                    || start.y < labels[1].y + labels[1].height || labels[1].y !== tag.y) {
+                    console.error("SMOKE FAIL: progress line under tag " + [start.x, tag.x, line.width, labels[1].y, tag.y]); return;
+                }
                 widget.pillResetMode = "off";
                 settings.saveValue("barWindowOverrides", "claude-work:secondary+primary");
                 if (settings.barChoiceFor("claude-work") !== "primary+secondary") {

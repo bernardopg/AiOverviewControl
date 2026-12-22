@@ -12,6 +12,8 @@ StyledText {
     property bool vertical: false
     property int tick: 0
     property bool sample: false
+    // Horizontal sibling the progress line also runs under, such as the "5h" tag.
+    property Item label: null
 
     readonly property real minutesLeft: {
         if ((mode !== "compact" && mode !== "progress") || !quota || quota.isBalance || quota.hasLimit === false)
@@ -27,6 +29,7 @@ StyledText {
     readonly property real duration: Number(quota && quota.windowMinutes) || 0
     readonly property bool timed: mode === "compact" && minutesLeft > 0
     readonly property bool tracked: mode === "progress" && minutesLeft > 0 && duration > 0 && minutesLeft <= duration
+    readonly property real lead: label && label.visible ? x - label.x : 0
     readonly property real elapsed: tracked ? 1 - minutesLeft / duration : 0
     readonly property string countdown: {
         if (!timed)
@@ -38,7 +41,8 @@ StyledText {
     }
 
     rightPadding: timed && !vertical ? timerLabel.implicitWidth + 4 : 0
-    bottomPadding: tracked ? 4 : timed && vertical ? timerLabel.implicitHeight : 0
+    // A horizontal line hangs below the text, so the number keeps its label's baseline.
+    bottomPadding: !vertical ? 0 : tracked ? 4 : timed ? timerLabel.implicitHeight : 0
 
     StyledText {
         id: timerLabel
@@ -53,9 +57,11 @@ StyledText {
     }
 
     Rectangle {
+        objectName: "time-progress"
         visible: value.tracked
-        anchors.bottom: parent.bottom
-        width: parent.width
+        x: -value.lead
+        y: value.vertical ? parent.height - height : parent.height
+        width: parent.width + value.lead
         height: 2
         radius: 1
         color: Theme.withAlpha(Theme.surfaceText, 0.19)
