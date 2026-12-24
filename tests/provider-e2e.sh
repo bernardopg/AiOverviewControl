@@ -77,7 +77,7 @@ case "$url" in
                 echo '{}' > "$file"; code=403
             else
                 reset=$(date -u -d '+5 days' +%FT%TZ)
-                printf '{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"g-5h","window":"5h","remainingFraction":0.91,"resetTime":"%s"},{"bucketId":"g-weekly","window":"weekly","remainingFraction":0.53,"resetTime":"%s"}]},{"displayName":"Claude & OpenAI Models","buckets":[{"bucketId":"c-weekly","window":"weekly","remainingFraction":0.5,"resetTime":"%s"}]}]}' \
+                printf '{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"g-5h","window":"5h","remainingFraction":0.91,"resetTime":"%s"},{"bucketId":"g-weekly","window":"weekly","remainingFraction":0.53,"resetTime":"%s","description":"You have used some of your weekly limit, it will fully refresh in 5 days."}]},{"displayName":"Claude & OpenAI Models","buckets":[{"bucketId":"c-weekly","window":"weekly","remainingFraction":0.5,"resetTime":"%s"}]}]}' \
                     "$(date -u -d '+139 minutes' +%FT%TZ)" "$reset" "$reset" > "$file"
             fi
             printf %s "$code"; exit

@@ -169,6 +169,10 @@ ShellRoot {
                     : id === "antigravity" ? "provider-account-antigravity-2" : "telemetry-" + id;
                 const panel = input.findChild(dashboard.item, details);
                 suite.check(panel && panel.visible && panel.height > 0, "expanded " + id);
+                if (id === "antigravity") {
+                    const weekly = input.findChild(dashboard.item, "account-window-CLI keyring-1");
+                    suite.check(weekly && /^47% · \S/.test(weekly.aside), "weekly row " + (weekly ? weekly.aside : "none"));
+                }
                 suite.capture(id);
                 suite.index++;
                 suite.stage = suite.index === suite.ids.length ? "snapshot" : "pill";

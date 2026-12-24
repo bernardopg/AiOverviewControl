@@ -863,9 +863,8 @@ ShellRoot {
                 if (balanceText.indexOf("¥9.34") < 0) {
                     console.error("SMOKE FAIL: multi-window balance pill: " + balanceText); return;
                 }
-                // Antigravity account windows: a bare percentage gains the reset
-                // countdown, while the server's own description (which names
-                // the reset already) is kept as it was in used mode.
+                // Antigravity account windows: every row shows the percentage and
+                // the reset countdown, never the server's English sentence.
                 const soon = new Date(Date.now() + 3 * 3600000 + 120000).toISOString();
                 widget.showRemainingQuota = false;
                 widget.allExpanded = true;
@@ -873,7 +872,7 @@ ShellRoot {
                     accounts: [
                         {install: "AppA", email: "a@example.com", windows: [
                             {name: "Gemini Models (Weekly)", usedPercent: 60, windowMinutes: 10080, resetsAt: soon, description: null},
-                            {name: "Claude & OpenAI Models (Weekly)", usedPercent: 10, windowMinutes: 10080, resetsAt: soon, description: "Quota resets in 3h"}]},
+                            {name: "Claude & OpenAI Models (Weekly)", usedPercent: 10, windowMinutes: 10080, resetsAt: soon, description: "You have used some of your weekly limit, it will fully refresh in 3 hours."}]},
                         {install: "AppB", email: "b@example.com", windows: [
                             {name: "Gemini Models", usedPercent: 5, windowMinutes: null, resetsAt: null, description: null}]}]}];
                 root.step = 19;
@@ -884,7 +883,7 @@ ShellRoot {
                 const reset = widget.formatTimeUntil(widget.providers[0].accounts[0].windows[0].resetsAt);
                 if (!timed || !described || !untimed || reset.length === 0
                     || timed.aside !== widget.quotaPercentText(60) + " · " + reset
-                    || described.aside !== "Quota resets in 3h"
+                    || described.aside !== widget.quotaPercentText(10) + " · " + reset
                     || untimed.aside !== widget.quotaPercentText(5)) {
                     console.error("SMOKE FAIL: Antigravity account window aside: " + [timed, described, untimed].map(item => item ? item.aside : "none").join(" | ")); return;
                 }

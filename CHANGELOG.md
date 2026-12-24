@@ -7,6 +7,7 @@
 - **Antigravity** shows real usage again for the sign-in that the current app and `agy` CLI share. Version 2.11.3 read it from an endpoint that can report a used pool, such as Gemini Models, as 0% used with a reset that moves on each refresh, and skipped the older sign-in of the same account, which had the right numbers. The adapter now identifies the shared sign-in to Google the way the app does and reads the same quota summary for both. When an account is signed in twice and one sign-in cannot be read, the other one answers (#171, #173).
 - **Antigravity** reads the running app again on version 2.42, which serves plain HTTP on loopback only. The app's answer is cached and can lag behind real use, so it no longer replaces the cloud's percentages: it adds pools the cloud leaves out and stands in for an account the cloud cannot answer for.
 - **Antigravity** finds the shared sign-in when it is kept in a file because no desktop keyring is available.
+- **Antigravity** account rows show the used percentage and the time until the reset for every quota window. A partly used window showed an English sentence from Google instead, without the percentage and in any interface language.
 
 ### Thanks
 

@@ -2771,12 +2771,10 @@ PopoutComponent {
                     width: parent.width
                     label: modelData.name || modelData.resetDescription || ""
                     percent: Number(modelData.usedPercent || 0)
-                    // The server's own description ("Quota resets in …") already
-                    // names the reset, so it stays as it was; a bare percentage
-                    // gains the countdown.
+                    // Google also sends an English sentence ("You have used some
+                    // of your weekly limit…"). It names no percentage and its
+                    // time is as old as the reading, so it is not shown.
                     aside: {
-                        if (!root.showRemainingQuota && modelData.description && String(modelData.description).length > 0)
-                            return String(modelData.description);
                         const percentText = root.quotaPercentText(modelData.usedPercent);
                         const reset = root.formatTimeUntil(modelData.resetsAt || "");
                         return reset.length > 0 ? `${percentText} · ${reset}` : percentText;
