@@ -730,6 +730,9 @@ jobs:
       - name: Tracked Antigravity accounts
         run: tests/test-antigravity-accounts.sh
 
+      - name: Unified Antigravity sign-in
+        run: tests/test-antigravity-unified.sh
+
       - name: Claude OAuth renewal through the CLI
         run: tests/test-claude-auth-renew.sh
 

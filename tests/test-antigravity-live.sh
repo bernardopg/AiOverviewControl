@@ -170,8 +170,8 @@ run_adapter() {
 rm -f "$FAKE_FETCH_COUNT_FILE"
 MISSING_PROJECT="$(FAKE_LOAD_MODE=missing ANTIGRAVITY_STATE_DB="$DB" run_adapter)"
 printf '%s' "$MISSING_PROJECT" | jq -e '
-  .[0].error.code == 1
-  and .[0].accountErrors[0].stage == "loadCodeAssist"
+  .[0].error.code == 500
+  and .[0].accountErrors[0].stage == "fetchQuotaStatus"
   and (.[0].error.message | contains("cloudaicompanionProject"))
 ' >/dev/null
 if grep -q 'fetchAvailableModels' "$FAKE_CURL_LOG"; then

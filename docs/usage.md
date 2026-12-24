@@ -353,9 +353,10 @@ The Antigravity provider is disabled unless you select it. When enabled, it
 reads Google refresh tokens from your local Antigravity sessions — the `agy`
 CLI token file, the desktop keyring, or the IDE's `state.vscdb` SQLite
 database — and exchanges them with Google's OAuth token endpoint using the
-Cloud Code client credentials embedded in the public Antigravity/gemini-cli
-bundle (not secrets; any install exposes them). Quota is then read from
+client credentials embedded in the public Antigravity/gemini-cli bundles (not
+secrets; any install exposes them). Quota is then read from
 Google's internal Cloud Code endpoints with the IDE's and the `agy` CLI's
-User-Agents. Refresh tokens only ever travel to `oauth2.googleapis.com`,
+User-Agents, or from `aicode.googleapis.com` for an account without a Cloud
+Code project. Refresh tokens only ever travel to `oauth2.googleapis.com`,
 form-encoded via stdin so they never appear in process arguments, and bearer
-tokens use an ephemeral curl config descriptor. Nothing is sent to any other host.
+tokens use an ephemeral curl config descriptor. Nothing is sent to any host outside Google.

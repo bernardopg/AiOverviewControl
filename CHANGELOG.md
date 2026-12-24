@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Antigravity** finds the sign-in that the current app and `agy` CLI share, instead of reporting `No usable Antigravity session was found.` It reads the new keyring entry next to the older one, refreshes each with the OAuth client that issued it, and reads quota for an account without a Cloud Code project. While the app is open, its account is listed even when no stored sign-in can be used, in tracked account cards too (#171).
+
+### Thanks
+
+- Thanks to [@cf2irfgin10-cyber](https://github.com/cf2irfgin10-cyber) for the report (#171), which traced the failure through the keyring entry, the OAuth client, the missing project and the app's own server.
+
 ## 2.11.2 - 2026-12-22
 
 [Release guide](docs/releases/2.11.2.md) · [Settings](docs/configuration.md) · [Troubleshooting](docs/troubleshooting.md)
