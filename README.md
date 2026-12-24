@@ -195,6 +195,8 @@ The full list, data sources, and credentials are in [Providers](./docs/providers
 
 ## 📚 Documentation
 
+[Version 2.11.3](./docs/releases/2.11.3.md) finds the sign-in that the current
+Antigravity app and `agy` CLI share.
 [Version 2.11.2](./docs/releases/2.11.2.md) shows new options in the settings
 window right after an update. [Version 2.11.1](./docs/releases/2.11.1.md) widened the time progress line in the
 bar. [Version 2.11.0](./docs/releases/2.11.0.md) added that line and a reset

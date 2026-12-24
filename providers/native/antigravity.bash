@@ -1,4 +1,67 @@
 # Sourced adapter; shared transport/normalization helpers live in get-provider-usage.
+
+# Read one signed-in session: refresh its token, then add that account's quota
+# or its error. $1 refresh token, $2 install label, $3 sign-in label, $4 likely
+# OAuth client (legacy or unified), $5 the account email when the session
+# already names it, $6 the label for an account whose email stays unknown.
+# Works on the locals of fetch_antigravity_native, its only caller.
+antigravity_collect_session() {
+  local refresh="$1" install="$2" login="$3" flow="$4" email="$5" unnamed="$6"
+  local refreshed access_token quota_out quota_body plan load_status=0 local_summary token_email
+  case "$seen_tokens" in *" $refresh "*) return 0 ;; esac
+  seen_tokens="$seen_tokens$refresh "
+  if [ -n "$email" ]; then
+    antigravity_email_wanted "$want_email" "$email" || return 0
+    case "$seen_emails" in *" ${email,,} "*) return 0 ;; esac
+  fi
+
+  : > "$request_error_file"
+  if ! refreshed="$(antigravity_refresh_access_token "$refresh" "$flow" 2>"$request_error_file")"; then
+    # The running app may still answer for this account; it is added later.
+    [ -z "$(antigravity_local_rpc_summary_for "$local_rpc_dir" "$email")" ] || return 0
+    antigravity_append_account_error "$account_errors_file" "$install" "${email:-Account unavailable}" "oauth-refresh" \
+      "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
+    return 0
+  fi
+  access_token="$(printf '%s' "$refreshed" | cut -f1)"
+  token_email="$(antigravity_email_from_idtoken "$(printf '%s' "$refreshed" | cut -f2)")"
+  email="${token_email:-${email:-$unnamed}}"
+  antigravity_email_wanted "$want_email" "$email" || return 0
+  # Skip an account already collected from another session.
+  case "$seen_emails" in *" ${email,,} "*) return 0 ;; esac
+  seen_emails="$seen_emails${email,,} "
+
+  : > "$tmp_body"
+  : > "$request_error_file"
+  quota_out="$(antigravity_quota_request_body "$access_token" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")" || load_status=$?
+  if [ "$load_status" -eq 0 ]; then
+    quota_body="$(printf '%s\n' "$quota_out" | sed -n 1p)"
+    plan="$(printf '%s\n' "$quota_out" | sed -n 2p)"
+    ANTIGRAVITY_ACCOUNT_PLAN="$plan" antigravity_fetch_account \
+      "$accounts_file" "$account_errors_file" "$tmp_body" "$install" "$email" \
+      "$login" "$access_token" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
+    return 0
+  fi
+  local_summary="$(antigravity_local_rpc_summary_for "$local_rpc_dir" "$email")"
+  [ -z "$local_summary" ] || return 0
+  if [ "$load_status" -eq 3 ]; then
+    antigravity_fetch_projectless_account "$accounts_file" "$account_errors_file" "$install" "$email" \
+      "$login" "$access_token" "$user_agent" || true
+    return 0
+  fi
+  antigravity_append_account_error "$account_errors_file" "$install" "$email" "loadCodeAssist" \
+    "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
+}
+
+# Read a stored oauth2.Token JSON payload (desktop keyring or token file).
+antigravity_collect_payload() {
+  local payload="$1" install="$2" flow="$3" refresh email
+  refresh="$(printf '%s' "$payload" | extract_antigravity_keyring_refresh)"
+  [ -n "$refresh" ] || return 0
+  email="$(printf '%s' "$payload" | jq -r '.id_token_email // empty | strings' 2>/dev/null || true)"
+  antigravity_collect_session "$refresh" "$install" "CLI OAuth (refreshed)" "$flow" "$email" "Antigravity CLI"
+}
+
 fetch_antigravity_native() {
   local cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
   # Match the quota path used by 9Router and the Cloud Code Assist client.
@@ -16,7 +79,7 @@ fetch_antigravity_native() {
   local alt_user_agent=""
   [ -n "${ANTIGRAVITY_USER_AGENT:-}" ] || alt_user_agent="antigravity/cli/${client_version} darwin/arm64"
   local platform="${ANTIGRAVITY_PLATFORM:-3}"
-  local accounts_file account_errors_file request_error_file tmp_body quota_body quota_out plan rt refreshed at id_token email install db
+  local accounts_file account_errors_file request_error_file tmp_body rt email install db
   # A tracked account card (antigravity-<id>) keeps only the session signed
   # in to this email; the dispatcher sets it from AIOC_ANTIGRAVITY_ACCOUNTS.
   local want_email
@@ -92,39 +155,14 @@ fetch_antigravity_native() {
     # shellcheck disable=SC2034 # read by antigravity_fetch_account (get-provider-usage)
     ANTIGRAVITY_LOCAL_RPC_DIR_ACTIVE="$local_rpc_dir"
 
-    local seen_emails=" "
+    local seen_emails=" " seen_tokens=" "
     if [ "${#dbs[@]}" -gt 0 ]; then
       for db in "${dbs[@]}"; do
         install="$(printf '%s' "$db" | sed -E 's#.*/\.config/([^/]+)/User/.*#\1#')"
         [ -n "$install" ] && [ "$install" != "$db" ] || install="Antigravity"
         rt="$(extract_antigravity_idedb_refresh "$db")"
         [ -n "$rt" ] || continue
-        : > "$request_error_file"
-        if ! refreshed="$(antigravity_refresh_access_token "$rt" 2>"$request_error_file")"; then
-          antigravity_append_account_error "$account_errors_file" "$install" "Account unavailable" "oauth-refresh" \
-            "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
-          continue
-        fi
-        at="$(printf '%s' "$refreshed" | cut -f1)"
-        id_token="$(printf '%s' "$refreshed" | cut -f2)"
-        email="$(antigravity_email_from_idtoken "$id_token")"
-        [ -n "$email" ] || email="Antigravity account"
-        antigravity_email_wanted "$want_email" "$email" || continue
-        # Skip a duplicate account already collected from another install dir.
-        case "$seen_emails" in *" $email "*) continue ;; esac
-        seen_emails="$seen_emails$email "
-        : > "$tmp_body"
-        : > "$request_error_file"
-        if ! quota_out="$(antigravity_quota_request_body "$at" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")"; then
-          antigravity_append_account_error "$account_errors_file" "$install" "$email" "loadCodeAssist" \
-            "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
-          continue
-        fi
-        quota_body="$(printf '%s\n' "$quota_out" | sed -n 1p)"
-        plan="$(printf '%s\n' "$quota_out" | sed -n 2p)"
-        ANTIGRAVITY_ACCOUNT_PLAN="$plan" antigravity_fetch_account \
-          "$accounts_file" "$account_errors_file" "$tmp_body" "$install" "$email" \
-          "IDE session OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
+        antigravity_collect_session "$rt" "$install" "IDE session OAuth (refreshed)" legacy "" "Antigravity account"
       done
     fi
 
@@ -133,8 +171,11 @@ fetch_antigravity_native() {
     # for deterministic tests and targeted debugging, so do not fall through to
     # unrelated local keyring credentials.
     if [ -z "${ANTIGRAVITY_STATE_DB:-}" ]; then
-      local keyring_payload="" service="" source_label="CLI keyring"
+      local unified_payload="" keyring_payload="" service="" token_file
       if command -v secret-tool >/dev/null 2>&1; then
+        # The sign-in the app and the agy CLI share has an entry of its own
+        # (issue #171). An older entry may still hold another account.
+        unified_payload="$(timeout 3 secret-tool lookup service gemini username antigravity-unified 2>/dev/null || true)"
         for service in "gemini" "${ANTIGRAVITY_KEYRING_SERVICE:-Antigravity CLI}" "antigravity-cli" "Antigravity"; do
           if [ "$service" = "gemini" ]; then
             keyring_payload="$(timeout 3 secret-tool lookup service gemini username antigravity 2>/dev/null || true)"
@@ -144,61 +185,45 @@ fetch_antigravity_native() {
           [ -n "$keyring_payload" ] && break
         done
       fi
-      if [ -z "$keyring_payload" ]; then
+      if [ -n "$unified_payload$keyring_payload" ]; then
+        antigravity_collect_payload "$unified_payload" "CLI keyring" unified
+        antigravity_collect_payload "$keyring_payload" "CLI keyring" legacy
+      else
         for token_file in "${HOME}/.gemini/antigravity-cli/antigravity-oauth-token" \
                           "${XDG_CONFIG_HOME:-$HOME/.config}/antigravity-cli/antigravity-oauth-token" \
                           "${HOME}/.gemini/antigravity-acp/acp_token.json"; do
-          if [ -r "$token_file" ]; then
-            keyring_payload="$(cat "$token_file" 2>/dev/null || true)"
-            [ -n "$keyring_payload" ] && { source_label="CLI file"; break; }
-          fi
+          [ -s "$token_file" ] && [ -r "$token_file" ] || continue
+          antigravity_collect_payload "$(cat "$token_file" 2>/dev/null || true)" "CLI file" legacy
+          break
         done
       fi
-      if [ -n "$keyring_payload" ]; then
-        rt="$(printf '%s' "$keyring_payload" | extract_antigravity_keyring_refresh)"
-        if [ -n "$rt" ]; then
-          : > "$request_error_file"
-          if ! refreshed="$(antigravity_refresh_access_token "$rt" 2>"$request_error_file")"; then
-            antigravity_append_account_error "$account_errors_file" "$source_label" "Account unavailable" "oauth-refresh" \
-              "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
-          else
-            at="$(printf '%s' "$refreshed" | cut -f1)"
-            email="$(antigravity_email_from_idtoken "$(printf '%s' "$refreshed" | cut -f2)")"
-            [ -n "$email" ] || email="Antigravity CLI"
-            # Another account than the filtered one counts as already seen,
-            # so the case below skips it.
-            antigravity_email_wanted "$want_email" "$email" || seen_emails="$seen_emails$email "
-            case "$seen_emails" in *" $email "*) : ;; *)
-              seen_emails="$seen_emails$email "
-              : > "$tmp_body"
-              : > "$request_error_file"
-              if ! quota_out="$(antigravity_quota_request_body "$at" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")"; then
-                antigravity_append_account_error "$account_errors_file" "$source_label" "$email" "loadCodeAssist" \
-                  "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
-              else
-                quota_body="$(printf '%s\n' "$quota_out" | sed -n 1p)"
-                plan="$(printf '%s\n' "$quota_out" | sed -n 2p)"
-                ANTIGRAVITY_ACCOUNT_PLAN="$plan" antigravity_fetch_account \
-                  "$accounts_file" "$account_errors_file" "$tmp_body" "$source_label" "$email" \
-                  "CLI OAuth (refreshed)" "$at" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
-              fi
-              ;;
-            esac
-          fi
-        fi
-      fi
     fi
+
+    # Accounts the running app answered for that no stored session covered: a
+    # sign-in this adapter cannot read, refresh or look up is still shown while
+    # the app is open.
+    local email_file
+    for email_file in "$local_rpc_dir"/*.email; do
+      [ -r "$email_file" ] || continue
+      email="$(cat "$email_file")"
+      antigravity_email_wanted "$want_email" "$email" || continue
+      if jq -se --arg email "$email" 'any(.[]; (.email | ascii_downcase) == $email)' "$accounts_file" >/dev/null 2>&1; then
+        continue
+      fi
+      antigravity_append_group_account "$accounts_file" "${email_file%.email}.json" \
+        "Antigravity" "$email" "Antigravity app (local language server)" || true
+    done
     unset ANTIGRAVITY_LOCAL_RPC_DIR_ACTIVE
     rm -rf "$local_rpc_dir"
   fi
 
   # A tracked account card shows only its own errors: a failed refresh of an
   # unknown session or another account belongs to the aggregate card.
-  # A session whose token refresh failed has no known email, so it may be
-  # this account: say so instead of claiming it is not signed in.
+  # A session whose token refresh failed may have no known email, so it may
+  # be this account: say so instead of claiming it is not signed in.
   local unrefreshed=0
   if [ -n "$want_email" ] && [ -s "$account_errors_file" ]; then
-    unrefreshed="$(jq -s '[.[] | select(.stage == "oauth-refresh")] | length' "$account_errors_file" 2>/dev/null || echo 0)"
+    unrefreshed="$(jq -s '[.[] | select(.stage == "oauth-refresh" and (.email | contains("@") | not))] | length' "$account_errors_file" 2>/dev/null || echo 0)"
     jq -c --arg email "$want_email" 'select((.email | ascii_downcase) == $email)' \
       "$account_errors_file" > "$account_errors_file.mine" 2>/dev/null || : > "$account_errors_file.mine"
     mv "$account_errors_file.mine" "$account_errors_file"
