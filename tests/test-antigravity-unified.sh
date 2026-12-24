@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Offline contract for the unified Antigravity sign-in (issue #171), which the
-# app and the agy CLI share: its own keyring entry and OAuth client, quota for
-# an account without a Cloud Code project, and accounts only the running app
-# can answer for.
+# Offline contract for the unified Antigravity sign-in (issues #171 and #173),
+# which the app and the agy CLI share: its own keyring entry, token file, OAuth
+# client and account track header, and accounts only the running app can answer
+# for. The fake Google answers as the real one did on 2026-12-24.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -31,20 +31,21 @@ case "$*" in
   *) exit 1 ;;
 esac
 SH
-# Google's behaviour as observed for the issue: each refresh token works only
-# with its own client, and the quota summary refuses a request without a project.
+# Each refresh token works only with its own client. Without the account track
+# header a unified token gets no project and no quota summary. The second backend
+# (aicode) reports a used account as unused, so the adapter must never ask it.
 cat > "$TMP/bin/curl" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$FAKE_ARGV"
-out="" url="" prev="" client="" token=""
+out="" url="" prev="" client="" token="" track=""
 for arg in "$@"; do
   [ "$prev" != -o ] || out="$arg"
   if [ "$prev" = --config ]; then
     cfg="$(cat "$arg")"; printf '%s\n' "$cfg" >> "$FAKE_CFG"
     case "$cfg" in *access-unified*) token=unified ;; *access-legacy*) token=legacy ;; esac
   fi
-  case "$arg" in http*) url="$arg" ;; client_id=884354919052-*) client=unified ;; client_id=1071006060591-*) client=legacy ;; esac
+  case "$arg" in http*) url="$arg" ;; "X-Aicode-Account-Track: consumer") track=1 ;; client_id=884354919052-*) client=unified ;; client_id=1071006060591-*) client=legacy ;; esac
   prev="$arg"
 done
 reply() { printf '%s' "$2" > "$out"; printf '%s' "$1"; exit 0; }
@@ -52,6 +53,7 @@ case "$url" in
   */token)
     refresh="$(cat)" owner=legacy email=old@example.invalid
     if [ "$refresh" = "$UNIFIED" ]; then owner=unified email=uni@example.invalid; fi
+    [ "${FAKE_OLD_IS_UNI:-0}" = 0 ] || email=uni@example.invalid
     [ "${FAKE_REFRESH:-ok}" != revoked ] || reply 400 '{"error":"invalid_grant","error_description":"Token has been expired or revoked."}'
     if [ "$client" != "$owner" ] || [ "${FAKE_REFRESH:-ok}" = unknown-client ]; then
       reply 401 '{"error":"unauthorized_client","error_description":"Unauthorized"}'
@@ -60,21 +62,22 @@ case "$url" in
     reply 200 "{\"access_token\":\"access-$owner\",\"id_token\":\"x.$claims.x\"}" ;;
   *:loadCodeAssist)
     [ "${FAKE_LOAD:-ok}" != down ] || reply 503 '{"error":{"message":"backend unavailable"}}'
-    [ "$token" != legacy ] || reply 200 '{"cloudaicompanionProject":"p-old","currentTier":{"name":"Starter"}}'
-    reply 200 '{"allowedTiers":[],"ineligibleTiers":[],"isWorkspaceUser":false}' ;;
+    [ "${FAKE_LOAD:-ok}" != "$token-down" ] || reply 503 '{"error":{"message":"backend unavailable"}}'
+    [ "$token$track" != unified ] || reply 200 '{"allowedTiers":[],"ineligibleTiers":[{"reasonCode":"GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT"}],"isWorkspaceUser":false}'
+    reply 200 "{\"cloudaicompanionProject\":\"p-$token\",\"paidTier\":{\"name\":\"Starter $token\"}}" ;;
   *:retrieveUserQuotaSummary)
-    [ "$token" = legacy ] || reply 403 '{"error":{"message":"SUBSCRIPTION_REQUIRED"}}'
-    reply 200 '{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.7}]}]}' ;;
-  https://aicode.googleapis.com/v1alpha:fetchQuotaStatus)
-    case "${FAKE_AICODE:-ok}" in
-      denied) reply 403 '{"error":{"message":"denied"}}' ;;
-      empty) reply 200 '{"buckets":[]}' ;;
-      down) exit 7 ;;
-    esac
-    cat "$FAKE_STATUS_FILE" > "$out"; printf 200 ;;
-  https://127.0.0.1:44123/*/GetUserStatus) reply 200 '{"userStatus":{"email":"Uni@Example.invalid"}}' ;;
-  https://127.0.0.1:44123/*/RetrieveUserQuotaSummary)
-    reply 200 '{"response":{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-5h","window":"5h","remainingFraction":0.4}]}]}}' ;;
+    [ "$token$track" != unified ] || reply 403 '{"error":{"message":"You do not have a valid license of this product."}}'
+    [ "${FAKE_QUOTA:-ok}" != "$token-limited" ] || reply 429 '{"error":{"message":"slow down"}}'
+    gemini='{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.7,"resetTime":"2026-12-31T16:10:32Z"}]}'
+    claude='{"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-5h","window":"5h","remainingFraction":0.9}]}'
+    if [ "${FAKE_QUOTA:-ok}" = no-gemini ]; then reply 200 "{\"groups\":[$claude]}"; fi
+    reply 200 "{\"groups\":[$gemini,$claude]}" ;;
+  https://aicode.googleapis.com/*)
+    reply 200 '{"quotaSummary":{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","refreshWindowLabel":"weekly","remainingFraction":1}]}]}}' ;;
+  "$APP_SCHEME"://127.0.0.1:44123/*/GetUserStatus) reply 200 '{"userStatus":{"email":"Uni@Example.invalid"}}' ;;
+  "$APP_SCHEME"://127.0.0.1:44123/*/RetrieveUserQuotaSummary)
+    reply 200 '{"response":{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":1}]}]}}' ;;
+  http://127.0.0.1:*|https://127.0.0.1:*) exit 35 ;;
   *) reply 404 '{}' ;;
 esac
 SH
@@ -84,82 +87,115 @@ printf 'LISTEN 0 128 127.0.0.1:44123 0.0.0.0:* users:(("language_server",pid=424
 SH
 printf '#!/usr/bin/env bash\nexit 1\n' > "$TMP/bin/pgrep"
 chmod +x "$TMP/bin/"*
-export PATH="$TMP/bin:$PATH" FAKE_STATUS_FILE="$ROOT/tests/fixtures/antigravity-quota-status-valid.json"
+export PATH="$TMP/bin:$PATH" APP_SCHEME=http
 
 export AIOC_ANTIGRAVITY_ACCOUNTS='{"antigravity-uni":{"name":"Uni","email":"uni@example.invalid"},"antigravity-old":{"name":"Old","email":"old@example.invalid"}}'
+# Antigravity 2.42 serves plain HTTP and writes `"httpsPort": 0`. A
+# descriptor without that port means the same.
 app() {
-  if [ "$1" = open ]; then
-    printf '{"pid":4242,"httpsPort":44123,"csrfToken":"hub-secret"}' > "$DAEMON_DIR/hub_44124.json"
-  else rm -f "$DAEMON_DIR/hub_44124.json"; fi
+  case "$1" in
+    open) APP_SCHEME=http; printf '{"pid":4242,"httpsPort":0,"httpPort":44123,"csrfToken":"hub-secret"}' > "$DAEMON_DIR/hub_44123.json" ;;
+    open-no-https) APP_SCHEME=http; printf '{"pid":4242,"httpPort":44123,"csrfToken":"hub-secret"}' > "$DAEMON_DIR/hub_44123.json" ;;
+    open-https) APP_SCHEME=https; printf '{"pid":4242,"httpsPort":44123,"httpPort":44124,"csrfToken":"hub-secret"}' > "$DAEMON_DIR/hub_44123.json" ;;
+    closed) rm -f "$DAEMON_DIR/hub_44123.json" ;;
+  esac
 }
-usage() { : > "$FAKE_ARGV"; : > "$FAKE_CFG"; env "${@:2}" bash "$ROOT/providers/get-provider-usage" "$1"; }
+usage() {
+  : > "$FAKE_ARGV"; : > "$FAKE_CFG"
+  env "${@:2}" bash "$ROOT/providers/get-provider-usage" "$1"
+  # It reports a used account as unused (issue #173).
+  if grep -q 'aicode.googleapis.com' "$FAKE_ARGV"; then fail "the shadow quota backend was asked"; fi
+}
+asked() { grep -c "$1" "$FAKE_ARGV" || true; }
 check() { jq -e "$2" <<<"$3" >/dev/null || fail "$1: $3"; }
 APP='"Antigravity app (local language server)"'
 
+REAL='([.[0].accounts[0].windows[] | [.name, .usedPercent, .resetsAt]] == [
+    ["Gemini Models (Weekly)", 30, "2026-12-31T16:10:32Z"], ["Claude & OpenAI Models (5h)", 10, null]])'
+
 # 1. App closed: the unified entry is found, refreshed with its own client on
-#    the first try, and read without a project. Every window survives, the
-#    5-hour one included, whose display name spells the number out.
+#    the first try, and read through its project like any other account.
 app closed
 out="$(usage antigravity)"
-check "unified sign-in, app closed" '
-  .[0].error == null and .[0].accountErrors == [] and (.[0].accounts | length) == 1
-  and .[0].accounts[0].email == "uni@example.invalid" and .[0].accounts[0].install == "CLI keyring"
-  and ([.[0].accounts[0].windows[] | [.name, .windowMinutes, .usedPercent]] == [
-    ["Gemini Models (Weekly)", 10080, 20],
-    ["Claude & OpenAI Models (5h)", 300, 60],
-    ["Claude & OpenAI Models (Weekly)", 10080, 10]])' "$out"
-[ "$(grep -c '/token' "$FAKE_ARGV")" = 1 ] || fail "the unified token was not refreshed with its own client first"
-if grep -q 'retrieveUserQuotaSummary\|fetchAvailableModels' "$FAKE_ARGV"; then
-  fail "a project-bound quota method was called without a project"
-fi
+check "unified sign-in, app closed" ".[0].error == null and .[0].accountErrors == [] and (.[0].accounts | length) == 1
+  and .[0].accounts[0].email == \"uni@example.invalid\" and .[0].accounts[0].install == \"CLI keyring\"
+  and .[0].accounts[0].plan == \"Starter unified\" and $REAL" "$out"
+[ "$(asked '/token')" = 1 ] || fail "the unified token was not refreshed with its own client first"
+[ "$(asked 'googleapis.com/v1internal')" = "$(asked 'X-Aicode-Account-Track: consumer')" ] \
+  || fail "a Cloud Code request left without the account track"
 for secret in "$UNIFIED" access-unified; do
   if grep -Fq "$secret" "$FAKE_ARGV" || [[ "$out" == *"$secret"* ]]; then fail "credential leaked: $secret"; fi
 done
 grep -q 'Bearer access-unified' "$FAKE_CFG" || fail "bearer token did not travel in the curl config"
 
-# 2. Both entries, two accounts: both are listed, each on its own client. An
-#    older entry for the same account, or with the same token, adds nothing.
+# 2. Both entries, two accounts: both are listed, each on its own client, and
+#    only the unified one names a track.
 out="$(usage antigravity FAKE_SLOTS=unified,legacy)"
 check "two keyring entries" '.[0].accountErrors == []
-  and ([.[0].accounts[].email] == ["uni@example.invalid", "old@example.invalid"])' "$out"
+  and ([.[0].accounts[] | [.email, .plan]] == [["uni@example.invalid", "Starter unified"], ["old@example.invalid", "Starter legacy"]])' "$out"
+usage antigravity FAKE_SLOTS=legacy >/dev/null
+[ "$(asked 'X-Aicode-Account-Track')" = 0 ] || fail "the older sign-in named an account track"
+
+# 3. Both entries, one account (issue #173): it is read once, with its real
+#    numbers. When either sign-in cannot be read the other one answers, and the
+#    failure is not shown beside a good reading.
 for same in FAKE_LEGACY_EMAIL=UNI@example.invalid "FAKE_LEGACY_TOKEN=$UNIFIED"; do
   out="$(usage antigravity FAKE_SLOTS=unified,legacy "$same")"
-  check "one account in two entries" '(.[0].accounts | length) == 1 and .[0].accountErrors == []' "$out"
-  [ "$(grep -c '/token' "$FAKE_ARGV")" = 1 ] || fail "one account was refreshed twice"
+  check "one account in two entries" "(.[0].accounts | length) == 1 and .[0].accountErrors == [] and $REAL" "$out"
+  [ "$(asked '/token')" = 1 ] || fail "one account was refreshed twice"
 done
+for broken in FAKE_LOAD=unified-down FAKE_QUOTA=unified-limited; do
+  out="$(usage antigravity FAKE_SLOTS=unified,legacy FAKE_LEGACY_EMAIL=uni@example.invalid FAKE_OLD_IS_UNI=1 "$broken")"
+  check "$broken, older entry answers" ".[0].error == null and .[0].accountErrors == [] and (.[0].accounts | length) == 1
+    and .[0].accounts[0].plan == \"Starter legacy\" and $REAL" "$out"
+done
+out="$(usage antigravity FAKE_SLOTS=unified,legacy FAKE_LOAD=unified-down)"
+check "another account's failure stays visible" '(.[0].accounts | map(.email)) == ["old@example.invalid"]
+  and [.[0].accountErrors[] | [.email, .stage, .code]] == [["uni@example.invalid", "loadCodeAssist", 503]]' "$out"
 
-# 3. A unified token kept in the older entry still works: the other client is
-#    tried only after Google answers unauthorized_client.
+# 4. A unified token kept in the older entry still works: the other client is
+#    tried only after Google answers unauthorized_client, and the track follows
+#    the client that worked.
 out="$(usage antigravity FAKE_SLOTS=legacy "FAKE_LEGACY_TOKEN=$UNIFIED")"
-check "unified token in the older entry" '.[0].error == null and .[0].accounts[0].email == "uni@example.invalid"' "$out"
-[ "$(grep -c '/token' "$FAKE_ARGV")" = 2 ] || fail "the second OAuth client was not tried"
+check "unified token in the older entry" ".[0].error == null and .[0].accounts[0].email == \"uni@example.invalid\" and $REAL" "$out"
+[ "$(asked '/token')" = 2 ] || fail "the second OAuth client was not tried"
 out="$(usage antigravity FAKE_REFRESH=unknown-client)"
 check "no known client" '.[0].error.code == 401 and (.[0].error.message | contains("any known OAuth client"))
   and .[0].accountErrors[0].email == "Uni@example.invalid"' "$out"
 out="$(usage antigravity FAKE_REFRESH=revoked)"
 check "revoked token" '.[0].error.code == 400 and (.[0].error.message | contains("revoked"))' "$out"
-[ "$(grep -c '/token' "$FAKE_ARGV")" = 1 ] || fail "a revoked token was sent to the second client"
+[ "$(asked '/token')" = 1 ] || fail "a revoked token was sent to the second client"
 
-# 4. No project and no answer from the second endpoint is an error, never 0%.
-for case in denied:403:'HTTP 403' empty:1:'no readable quota windows' down:1:'could not reach Google'; do
-  IFS=: read -r mode code text <<<"$case"
-  out="$(usage antigravity "FAKE_AICODE=$mode")"
-  jq -e --argjson code "$code" --arg text "$text" '.[0].usage == null and .[0].error.code == $code
-    and .[0].accountErrors[0].stage == "fetchQuotaStatus"
-    and (.[0].error.message | contains("cloudaicompanionProject") and contains($text))' <<<"$out" >/dev/null \
-    || fail "fetchQuotaStatus $mode: $out"
+# Without a desktop keyring the same sign-in is kept in a file.
+TOKEN_FILE="$HOME/.gemini/jetski-standalone-oauth-token-unified"
+printf '{"auth_method":"consumer","id_token_email":"uni@example.invalid","unified":true,"token":{"refresh_token":"%s"}}' "$UNIFIED" > "$TOKEN_FILE"
+out="$(usage antigravity FAKE_SLOTS=none)"
+check "unified token file" ".[0].error == null and .[0].accounts[0].install == \"CLI file\" and $REAL" "$out"
+HEALTH="$(FAKE_SLOTS=none bash "$ROOT/providers/get-provider-health" antigravity)"
+check "health with a unified token file" '.[0].status == "ready" and .[0].evidence.kind == "login"' "$HEALTH"
+rm -f "$TOKEN_FILE"
+
+# 5. App open. Its cached answer (here still unused) never replaces the cloud's
+#    numbers; it adds a group the cloud leaves out, and stands in when the
+#    keyring, the refresh, loadCodeAssist or the quota request fails.
+for mode in open open-no-https open-https; do
+  app "$mode"
+  out="$(usage antigravity)"
+  check "app $mode, cloud leads" ".[0].accounts[0].loginMethod == \"CLI OAuth (refreshed)\" and $REAL" "$out"
+  out="$(usage antigravity FAKE_QUOTA=no-gemini)"
+  check "app $mode, missing group" '[.[0].accounts[0].windows[] | [.name, .usedPercent]] == [
+    ["Gemini Models (Weekly)", 0], ["Claude & OpenAI Models (5h)", 10]]' "$out"
+  for state in FAKE_SLOTS=none FAKE_REFRESH=revoked FAKE_LOAD=down FAKE_QUOTA=unified-limited; do
+    out="$(usage antigravity "$state")"
+    check "app $mode, $state" ".[0].error == null and .[0].accountErrors == [] and (.[0].accounts | length) == 1
+      and .[0].accounts[0].loginMethod == $APP and .[0].accounts[0].windows[0].usedPercent == 0" "$out"
+  done
+  grep -q 'hub-secret' "$FAKE_ARGV" && fail "CSRF token reached a command line"
 done
-
-# 5. App open: its own answer covers the account when the keyring cannot be
-#    read, when the token cannot be refreshed and when loadCodeAssist fails.
 app open
-for state in FAKE_SLOTS=none FAKE_REFRESH=revoked FAKE_LOAD=down FAKE_LOAD=ok; do
-  out="$(usage antigravity "$state")"
-  check "app open, $state" ".[0].error == null and .[0].accountErrors == [] and (.[0].accounts | length) == 1
-    and .[0].accounts[0].loginMethod == $APP and .[0].accounts[0].windows[0].usedPercent == 60" "$out"
-  if grep -q 'fetchQuotaStatus' "$FAKE_ARGV"; then fail "the cloud was asked although the app answered ($state)"; fi
-done
-grep -q 'hub-secret' "$FAKE_ARGV" && fail "CSRF token reached a command line"
+# A stored sign-in the cloud answers for wins over the app's cached answer.
+out="$(usage antigravity FAKE_SLOTS=unified,legacy FAKE_LEGACY_EMAIL=uni@example.invalid FAKE_OLD_IS_UNI=1 FAKE_LOAD=unified-down)"
+check "app open, older entry answers" ".[0].accounts[0].plan == \"Starter legacy\" and (.[0].accounts | length) == 1 and $REAL" "$out"
 # Another stored account keeps its own cloud numbers beside the app's.
 out="$(usage antigravity FAKE_SLOTS=legacy)"
 check "app account beside a stored one" "([.[0].accounts[] | [.email, .loginMethod]] == [
@@ -181,4 +217,4 @@ check "own session, named" '.[0].error.code == 400 and (.[0].error.message | con
 out="$(usage antigravity-uni FAKE_REFRESH=revoked FAKE_UNNAMED=1)"
 check "own session, unnamed" '.[0].error.kind == "authentication" and (.[0].error.message | contains("could not be refreshed"))' "$out"
 
-echo 'OK: unified Antigravity sign-in, OAuth clients, projectless quota and app-only accounts'
+echo 'OK: unified Antigravity sign-in, OAuth clients, account track and the running app'
