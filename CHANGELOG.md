@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.11.3 - 2026-12-24
+
+[Release guide](docs/releases/2.11.3.md) · [Antigravity](docs/providers.md#antigravity-google) · [Troubleshooting](docs/troubleshooting.md#antigravity-quota-or-account-layout)
+
 ### Fixed
 
 - **Antigravity** finds the sign-in that the current app and `agy` CLI share, instead of reporting `No usable Antigravity session was found.` It reads the new keyring entry next to the older one, refreshes each with the OAuth client that issued it, and reads quota for an account without a Cloud Code project. While the app is open, its account is listed even when no stored sign-in can be used, in tracked account cards too (#171).

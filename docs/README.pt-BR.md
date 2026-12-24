@@ -194,7 +194,9 @@ A lista completa, as fontes de dados e as credenciais estão em [Provedores](./p
 
 ## 📚 Documentação
 
-A [versão 2.11.2](./releases/2.11.2.md) mostra as opções novas na janela de
+A [versão 2.11.3](./releases/2.11.3.md) encontra o login que o app Antigravity
+atual e o CLI `agy` compartilham. A
+[versão 2.11.2](./releases/2.11.2.md) mostra as opções novas na janela de
 configurações logo após a atualização. A
 [versão 2.11.1](./releases/2.11.1.md) alargou a linha de progresso do tempo na
 barra. A [versão 2.11.0](./releases/2.11.0.md) trouxe essa linha e a contagem
