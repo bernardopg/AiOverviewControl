@@ -255,7 +255,8 @@ extract_antigravity_idedb_refresh() {
 # has two: the legacy sign-in and the unified one the app and the agy CLI share
 # (issue #171). $2 names the likely one (legacy or unified); the other is tried
 # only when Google answers `unauthorized_client`.
-# Writes "access_token<TAB>id_token" to stdout on success, nothing on failure.
+# Writes "access_token<TAB>id_token<TAB>flow" to stdout on success, nothing on
+# failure; flow is the client that worked.
 antigravity_refresh_access_token() {
   local refresh="$1" flow="${2:-legacy}"
   [ -n "$refresh" ] || return 0
@@ -303,7 +304,7 @@ antigravity_refresh_access_token() {
     printf '1\tAntigravity OAuth token response schema changed: access_token is missing.\n' >&2
     return 1
   fi
-  jq -r '"\(.access_token)\t\(.id_token // "")"' "$tmp_body"
+  jq -r --arg flow "$flow" '"\(.access_token)\t\(.id_token // "")\t\($flow)"' "$tmp_body"
   rm -f "$tmp_body"
 }
 
@@ -344,8 +345,7 @@ antigravity_account_json() {
       elif ($label | test("Claude|OpenAI|GPT"; "i")) then 1
       else 3 end;
     def window_kind:
-      # fetchQuotaStatus names the window refreshWindowLabel.
-      ((.window // .refreshWindowLabel // .displayName // .bucketId // "") | ascii_downcase) as $raw
+      ((.window // .displayName // .bucketId // "") | ascii_downcase) as $raw
       | if ($raw | test("(^|[^a-z0-9])5[ -]?(h|hour)|5小时")) then
           {id:"5h", label:"5h", minutes:300, rank:0}
         elif ($raw | test("week|(^|[^a-z0-9])7[ -]?d|每周|7天")) then
@@ -495,7 +495,12 @@ antigravity_models_account_json() {
 # Print a compact JSON request body on success, and on a second line the
 # account's plan name as loadCodeAssist reports it (paidTier, else currentTier;
 # empty when neither names one). On failure, print "code<TAB>message" to
-# stderr and return non-zero: 3 when the account has no project, else 1.
+# stderr and return 1.
+#
+# ANTIGRAVITY_ACCOUNT_TRACK, set per session by the caller, is the account
+# track header the app adds for the unified sign-in (issue #173). Without it
+# Google answers that sign-in as an unsupported client: loadCodeAssist names no
+# project and the quota summary is refused with HTTP 403.
 antigravity_quota_request_body() {
   local access_token="$1" endpoint="$2" user_agent="$3" platform="$4"
   local tmp_body project plan http_status message
@@ -509,6 +514,7 @@ antigravity_quota_request_body() {
       -H "Content-Type: application/json" \
       -H "User-Agent: ${user_agent}" \
       -H "X-Goog-Api-Client: google-cloud-sdk vscode_cloudshelleditor/0.1" \
+      ${ANTIGRAVITY_ACCOUNT_TRACK:+-H "X-Aicode-Account-Track: $ANTIGRAVITY_ACCOUNT_TRACK"} \
       -d "{\"metadata\":{\"ideType\":9,\"platform\":${platform},\"pluginType\":2},\"mode\":1}" \
       "${endpoint}/v1internal:loadCodeAssist" 2>/dev/null)"; then
     rm -f "$tmp_body"
@@ -536,7 +542,7 @@ antigravity_quota_request_body() {
     printf '%s\n' "$plan"
   else
     printf '1\tAntigravity loadCodeAssist response schema changed: cloudaicompanionProject is missing; quota fetch was skipped to avoid a false 0%% result.\n' >&2
-    return 3
+    return 1
   fi
 }
 
@@ -591,15 +597,18 @@ antigravity_append_models_account() {
 # The running Antigravity app's language server answers the same
 # retrieveUserQuotaSummary the app renders, over loopback Connect-RPC, and it
 # can report pools the cloud endpoint leaves out (the Gemini group, for one).
+# It is a cached answer, though: 2.42 still reported an unused pool 17 minutes
+# after a prompt had used it (issue #173). So it only adds groups the cloud
+# answer lacks, and stands in for an account the cloud cannot answer for.
 # Each server belongs to one signed-in account, so its answer is kept per
-# account email (GetUserStatus) and used only for the account with that
-# email; every other account still asks the cloud endpoint.
+# account email (GetUserStatus) and used only for the account with that email.
 #
 # Servers are found two ways:
 #   1. Antigravity 2.34+ runs its language server as a hub daemon and writes
 #      a descriptor ~/.gemini/antigravity/daemon/hub_<httpPort>.json with its
 #      pid, ports and CSRF token; the token no longer appears on the command
-#      line (issue #140).
+#      line (issue #140). Newer builds (seen on 2.42) serve plain HTTP only
+#      and write `"httpsPort": 0`; a missing port means the same.
 #   2. Older builds pass `--csrf_token` on the language_server command line.
 #
 # Fills the directory $1 with <n>.email / <n>.json pairs, one per account
@@ -620,7 +629,7 @@ antigravity_local_rpc_collect() {
 
   local proc_root="${ANTIGRAVITY_PROC_DIR:-/proc}"
   local daemon_dir="${ANTIGRAVITY_DAEMON_DIR:-$HOME/.gemini/antigravity/daemon}"
-  local descriptor pid exe csrf https_port seen_pids=" "
+  local descriptor pid exe csrf port scheme seen_pids=" "
   ANTIGRAVITY_LOCAL_RPC_COUNT=0
 
   # 1. Hub descriptors. A descriptor outlives a crashed daemon, so only one
@@ -635,10 +644,15 @@ antigravity_local_rpc_collect() {
     case "$seen_pids" in *" $pid "*) continue ;; esac
     csrf="$(jq -r '.csrfToken // empty | strings' "$descriptor" 2>/dev/null || true)"
     [ -n "$csrf" ] || continue
-    https_port="$(jq -r '.httpsPort // empty | tostring' "$descriptor" 2>/dev/null || true)"
-    [[ "$https_port" =~ ^[0-9]+$ ]] || https_port=""
+    scheme=https
+    port="$(jq -r '.httpsPort // 0 | tostring' "$descriptor" 2>/dev/null || true)"
+    if [ "$port" = 0 ]; then
+      scheme=http
+      port="$(jq -r '.httpPort // empty | tostring' "$descriptor" 2>/dev/null || true)"
+    fi
+    [[ "$port" =~ ^[0-9]+$ ]] || port=""
     seen_pids+="$pid "
-    antigravity_local_rpc_probe "$out_dir" "$pid" "$csrf" "$https_port"
+    antigravity_local_rpc_probe "$out_dir" "$pid" "$csrf" "$port" "$scheme"
   done
 
   # 2. Older builds: the token arrives on the command line as
@@ -656,7 +670,7 @@ antigravity_local_rpc_collect() {
       csrf="$(tr '\0' '\n' < "$proc_root/$pid/cmdline" 2>/dev/null | awk 'found { print; exit } $0 == "--csrf_token" { found = 1; next } index($0, "--csrf_token=") == 1 { print substr($0, 14); exit }')"
       [ -n "$csrf" ] || continue
       seen_pids+="$pid "
-      antigravity_local_rpc_probe "$out_dir" "$pid" "$csrf" ""
+      antigravity_local_rpc_probe "$out_dir" "$pid" "$csrf" "" https
     done
   fi
   rm -f "$out_dir/status.json" "$out_dir/summary.json"
@@ -664,12 +678,13 @@ antigravity_local_rpc_collect() {
 }
 
 # Ask one language server (pid $2, CSRF token $3) for its account and quota
-# summary, trying its loopback listeners with the preferred port $4 first.
-# The server opens a few listeners and only one speaks HTTPS Connect-RPC, so
-# each is tried briefly. An account already collected from another server
-# (the app and the `agy` CLI hub can share one) is not asked again.
+# summary over scheme $5 (https or http), trying its loopback listeners with
+# the preferred port $4 first. The server opens a few listeners and only one
+# speaks Connect-RPC, so each is tried briefly. An account already collected
+# from another server (the app and the `agy` CLI hub can share one) is not
+# asked again.
 antigravity_local_rpc_probe() {
-  local out_dir="$1" pid="$2" csrf="$3" preferred="$4" address port host email n
+  local out_dir="$1" pid="$2" csrf="$3" preferred="$4" scheme="$5" address port host email n
   local -a ports
   mapfile -t ports < <(ss -Htlpn 2>/dev/null | awk -v tag="pid=${pid}," -v want="$preferred" '
     index($0, tag) && ($4 ~ /^127\.0\.0\.1:[0-9]+$/ || $4 ~ /^\[::1\]:[0-9]+$/) {
@@ -681,12 +696,12 @@ antigravity_local_rpc_probe() {
     port="${address##*:}"
     host="${address%:*}"
     : > "$out_dir/status.json"
-    antigravity_local_rpc_call "$host" "$port" "$csrf" GetUserStatus "$out_dir/status.json" || continue
+    antigravity_local_rpc_call "$scheme" "$host" "$port" "$csrf" GetUserStatus "$out_dir/status.json" || continue
     email="$(jq -r '.userStatus.email // empty | ascii_downcase' "$out_dir/status.json" 2>/dev/null || true)"
     [ -n "$email" ] || continue
     [ -z "$(antigravity_local_rpc_summary_for "$out_dir" "$email")" ] || return 0
     : > "$out_dir/summary.json"
-    antigravity_local_rpc_call "$host" "$port" "$csrf" RetrieveUserQuotaSummary "$out_dir/summary.json" || continue
+    antigravity_local_rpc_call "$scheme" "$host" "$port" "$csrf" RetrieveUserQuotaSummary "$out_dir/summary.json" || continue
     n="${ANTIGRAVITY_LOCAL_RPC_COUNT:-0}"
     jq -c '(.response // .) | select((.groups | type) == "array")' "$out_dir/summary.json" > "$out_dir/$n.json" 2>/dev/null || true
     if [ -s "$out_dir/$n.json" ]; then
@@ -700,13 +715,14 @@ antigravity_local_rpc_probe() {
 }
 
 # One loopback Connect-RPC call. The server's certificate is self-signed, so
-# TLS verification is skipped, which is only acceptable because the host is
-# loopback. The CSRF token travels in a curl config pipe, never on argv.
+# TLS verification is skipped, and newer builds use plain HTTP; both are only
+# acceptable because the host is loopback, so a configured proxy is bypassed.
+# The CSRF token travels in a curl config pipe, never on argv.
 antigravity_local_rpc_call() {
-  local host="$1" port="$2" csrf="$3" method="$4" out="$5" status
+  local scheme="$1" host="$2" port="$3" csrf="$4" method="$5" out="$6" status
   case "$host" in 127.0.0.1|"[::1]") ;; *) return 1 ;; esac
-  status="$(curl -k -sS --proto '=https' --max-time 2 -o "$out" -w '%{http_code}' -X POST \
-    "https://${host}:${port}/exa.language_server_pb.LanguageServerService/${method}" \
+  status="$(curl -k -sS --noproxy '*' --proto "=$scheme" --max-time 2 -o "$out" -w '%{http_code}' -X POST \
+    "${scheme}://${host}:${port}/exa.language_server_pb.LanguageServerService/${method}" \
     -H "Content-Type: application/json" \
     -H "Connect-Protocol-Version: 1" \
     --config <(curl_header_config "x-codeium-csrf-token: ${csrf}") \
@@ -742,8 +758,21 @@ antigravity_quota_post() {
       -H "X-Client-Name: antigravity" \
       -H "X-Client-Version: ${client_version}" \
       -H "X-Goog-Api-Client: google-cloud-sdk vscode_cloudshelleditor/0.1" \
+      ${ANTIGRAVITY_ACCOUNT_TRACK:+-H "X-Aicode-Account-Track: $ANTIGRAVITY_ACCOUNT_TRACK"} \
       -d "$quota_body" \
       "$url" 2>/dev/null
+}
+
+# Add to the summary in $1 the groups only the summary in $2 lists.
+antigravity_merge_groups() {
+  local body_file="$1" extra_file="$2"
+  jq -c --slurpfile extra "$extra_file" '
+    ([.groups[]?.displayName] | map(ascii_downcase)) as $have
+    | .groups += [($extra[0].groups // [])[]
+        | select(type == "object" and (.displayName | type) == "string")
+        | select((.displayName | ascii_downcase) as $n | ($have | index($n)) == null)]
+  ' "$body_file" > "$body_file.merged" 2>/dev/null && mv "$body_file.merged" "$body_file"
+  rm -f "$body_file.merged"
 }
 
 # The quota summary lists a pool only for the client identities Google
@@ -755,70 +784,27 @@ antigravity_quota_post() {
 # A failed second answer leaves the first one as it was.
 antigravity_merge_identity_groups() {
   local body_file="$1" access_token="$2" user_agent="$3" quota_body="$4" url="$5"
-  local extra status merged
+  local extra status
   extra="$(mktemp)"
   status="$(antigravity_quota_post "$access_token" "$user_agent" "$quota_body" "$url" "$extra")" || status=0
-  if [ "$status" = "200" ] && merged="$(jq -c --slurpfile extra "$extra" '
-      ([.groups[]?.displayName] | map(ascii_downcase)) as $have
-      | .groups += [($extra[0].groups // [])[]
-          | select(type == "object" and (.displayName | type) == "string")
-          | select((.displayName | ascii_downcase) as $n | ($have | index($n)) == null)]
-    ' "$body_file" 2>/dev/null)"; then
-    printf '%s\n' "$merged" > "$body_file"
-  fi
+  [ "$status" != "200" ] || antigravity_merge_groups "$body_file" "$extra"
   rm -f "$extra"
 }
 
-# Quota of an account whose loadCodeAssist names no Cloud Code project (issue
-# #171). retrieveUserQuotaSummary refuses a request without one, while the
-# app's second backend answers with the same groups for the token alone.
-# ponytail: asks as one client identity; merge a second one here, as
-# antigravity_merge_identity_groups does, if an account turns up split.
-antigravity_fetch_projectless_account() {
-  local accounts_file="$1" errors_file="$2" install="$3" email="$4" login="$5" access_token="$6" user_agent="$7"
-  local url="${ANTIGRAVITY_AICODE_BASE_URL:-https://aicode.googleapis.com}/v1alpha:fetchQuotaStatus"
-  local body summary status reason
-  body="$(mktemp)"
-  summary="$(mktemp)"
-  status="$(curl -sS --max-time 12 \
-    --config <(curl_header_config "Authorization: Bearer ${access_token}") \
-    -o "$body" -w '%{http_code}' \
-    -H "User-Agent: ${user_agent}" \
-    "$url" 2>/dev/null)" || status=0
-  if [ "$status" = 200 ] \
-      && jq -ce '.quotaSummary | select((.groups | type) == "array")' "$body" > "$summary" 2>/dev/null \
-      && antigravity_append_group_account "$accounts_file" "$summary" "$install" "$email" "$login"; then
-    rm -f "$body" "$summary"
-    return 0
-  fi
-  case "$status" in
-    200) reason="has no readable quota windows"; status=1 ;;
-    0|000) reason="could not reach Google"; status=1 ;;
-    *) reason="returned HTTP $status" ;;
-  esac
-  rm -f "$body" "$summary"
-  antigravity_append_account_error "$errors_file" "$install" "$email" "fetchQuotaStatus" "$status" \
-    "Antigravity reports no Cloud Code project for this account (cloudaicompanionProject is missing), and fetchQuotaStatus ${reason}."
-  return 1
-}
-
+# Add one account's quota from the cloud endpoint, or its error. When the
+# running app has an answer for the account, a failure adds no error: the
+# caller adds the app's answer once no stored session could be read.
 antigravity_fetch_account() {
   local accounts_file="$1" errors_file="$2" body_file="$3" install="$4" email="$5" login="$6"
   local access_token="$7" endpoint="$8" quota_body="$9" user_agent="${10}" preferred_method="${11}"
   local alt_user_agent="${12:-}"
   local method status curl_status=0 message="" final_stage="$preferred_method"
 
-  # The running app's own answer for this exact account, when one was
-  # collected (antigravity_local_rpc_collect); otherwise the cloud endpoint.
   local local_summary
   local_summary="$(antigravity_local_rpc_summary_for "${ANTIGRAVITY_LOCAL_RPC_DIR_ACTIVE:-}" "$email")"
-  if [ -n "$local_summary" ] \
-      && antigravity_append_group_account "$accounts_file" "$local_summary" "$install" "$email" "Antigravity app (local language server)"; then
-    return 0
-  fi
 
   local -a methods=("$preferred_method")
-  [ "$preferred_method" = "v1internal:fetchAvailableModels" ] || methods+=("v1internal:fetchAvailableModels")
+  [ -n "$local_summary" ] || [ "$preferred_method" = "v1internal:fetchAvailableModels" ] || methods+=("v1internal:fetchAvailableModels")
 
   for method in "${methods[@]}"; do
     final_stage="$method"
@@ -838,6 +824,9 @@ antigravity_fetch_account() {
     if [ -n "$alt_user_agent" ] && jq -e '(.groups | type) == "array"' "$body_file" >/dev/null 2>&1; then
       antigravity_merge_identity_groups "$body_file" "$access_token" "$alt_user_agent" "$quota_body" "$endpoint/$method"
     fi
+    if [ -n "$local_summary" ] && jq -e '(.groups | type) == "array"' "$body_file" >/dev/null 2>&1; then
+      antigravity_merge_groups "$body_file" "$local_summary"
+    fi
     if jq -e '(.groups | type) == "array"' "$body_file" >/dev/null 2>&1 \
         && antigravity_append_group_account "$accounts_file" "$body_file" "$install" "$email" "$login"; then
       return 0
@@ -850,6 +839,7 @@ antigravity_fetch_account() {
     message="Antigravity $method response has no readable quota windows."
   done
 
+  [ -z "$local_summary" ] || return 1
   antigravity_append_account_error "$errors_file" "$install" "$email" "$final_stage" "${status:-1}" \
     "${message:-Antigravity quota response schema changed.}"
   return 1

@@ -137,8 +137,11 @@ ShellRoot {
                     && claude.analytics.weekTokens === 900, "Claude windows and transcript");
                 suite.check(ag.usage.identity.accountEmail === "work@example.invalid"
                     && ag.accounts[1].email === "personal@example.invalid"
-                    && ag.accounts.length === 2 && ag.accounts[1].windows[0].usedPercent === 10 && ag.accounts[0].plan === "Google AI Pro"
+                    && ag.accounts.length === 3 && ag.accounts[1].windows[0].usedPercent === 10 && ag.accounts[0].plan === "Google AI Pro"
                     && ag.accounts[0].windows[0].usedPercent === 75, "Antigravity account");
+                // One account signed in twice is one account with its real use.
+                suite.check(ag.accounts[2].email === "shared@example.invalid" && ag.accountErrors.length === 0
+                    && ag.accounts[2].windows.map(w => w.usedPercent).join() === "9,47,50", "Antigravity unified account " + JSON.stringify(ag.accounts[2].windows));
                 suite.check(widget.piStats && widget.piStats.today.tokens === 3500 && widget.piStats.today.cost === 0.75
                     && pi.usage.primary.displayValue === "$0.75 · 3.5K tok", "pi telemetry");
                 suite.index = 0;
@@ -163,9 +166,13 @@ ShellRoot {
             } else if (stage === "details") {
                 suite.check(widget.focusedProviderId === id && !suite.row(id).error, "focus " + id);
                 const details = id === "claude" ? "claude-details-claude"
-                    : id === "antigravity" ? "provider-account-antigravity-1" : "telemetry-" + id;
+                    : id === "antigravity" ? "provider-account-antigravity-2" : "telemetry-" + id;
                 const panel = input.findChild(dashboard.item, details);
                 suite.check(panel && panel.visible && panel.height > 0, "expanded " + id);
+                if (id === "antigravity") {
+                    const weekly = input.findChild(dashboard.item, "account-window-CLI keyring-1");
+                    suite.check(weekly && /^47% · \S/.test(weekly.aside), "weekly row " + (weekly ? weekly.aside : "none"));
+                }
                 suite.capture(id);
                 suite.index++;
                 suite.stage = suite.index === suite.ids.length ? "snapshot" : "pill";

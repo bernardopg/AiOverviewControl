@@ -7,7 +7,8 @@
 # Works on the locals of fetch_antigravity_native, its only caller.
 antigravity_collect_session() {
   local refresh="$1" install="$2" login="$3" flow="$4" email="$5" unnamed="$6"
-  local refreshed access_token quota_out quota_body plan load_status=0 local_summary token_email
+  local refreshed access_token quota_out quota_body plan token_email
+  local ANTIGRAVITY_ACCOUNT_TRACK=""
   case "$seen_tokens" in *" $refresh "*) return 0 ;; esac
   seen_tokens="$seen_tokens$refresh "
   if [ -n "$email" ]; then
@@ -27,28 +28,26 @@ antigravity_collect_session() {
   token_email="$(antigravity_email_from_idtoken "$(printf '%s' "$refreshed" | cut -f2)")"
   email="${token_email:-${email:-$unnamed}}"
   antigravity_email_wanted "$want_email" "$email" || return 0
-  # Skip an account already collected from another session.
+  # Skip an account already collected from another session. One whose quota
+  # could not be read is not marked, so another session may still answer.
   case "$seen_emails" in *" ${email,,} "*) return 0 ;; esac
-  seen_emails="$seen_emails${email,,} "
+  # The app names the account track for the unified sign-in only.
+  # shellcheck disable=SC2034 # read by the Cloud Code requests (get-provider-usage)
+  [ "$(printf '%s' "$refreshed" | cut -f3)" != unified ] || ANTIGRAVITY_ACCOUNT_TRACK=consumer
 
   : > "$tmp_body"
   : > "$request_error_file"
-  quota_out="$(antigravity_quota_request_body "$access_token" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")" || load_status=$?
-  if [ "$load_status" -eq 0 ]; then
+  if quota_out="$(antigravity_quota_request_body "$access_token" "$endpoint" "$user_agent" "$platform" 2>"$request_error_file")"; then
     quota_body="$(printf '%s\n' "$quota_out" | sed -n 1p)"
     plan="$(printf '%s\n' "$quota_out" | sed -n 2p)"
-    ANTIGRAVITY_ACCOUNT_PLAN="$plan" antigravity_fetch_account \
-      "$accounts_file" "$account_errors_file" "$tmp_body" "$install" "$email" \
-      "$login" "$access_token" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent" || true
+    if ANTIGRAVITY_ACCOUNT_PLAN="$plan" antigravity_fetch_account \
+        "$accounts_file" "$account_errors_file" "$tmp_body" "$install" "$email" \
+        "$login" "$access_token" "$endpoint" "$quota_body" "$user_agent" "$quota_method" "$alt_user_agent"; then
+      seen_emails="$seen_emails${email,,} "
+    fi
     return 0
   fi
-  local_summary="$(antigravity_local_rpc_summary_for "$local_rpc_dir" "$email")"
-  [ -z "$local_summary" ] || return 0
-  if [ "$load_status" -eq 3 ]; then
-    antigravity_fetch_projectless_account "$accounts_file" "$account_errors_file" "$install" "$email" \
-      "$login" "$access_token" "$user_agent" || true
-    return 0
-  fi
+  [ -z "$(antigravity_local_rpc_summary_for "$local_rpc_dir" "$email")" ] || return 0
   antigravity_append_account_error "$account_errors_file" "$install" "$email" "loadCodeAssist" \
     "$(cut -f1 "$request_error_file")" "$(cut -f2- "$request_error_file")"
 }
@@ -147,8 +146,8 @@ fetch_antigravity_native() {
       done
     fi
 
-    # Ask the running app's language server first, once; its answer is used
-    # only for the account whose email it reports.
+    # Ask the running app's language server once; its answer is used only for
+    # the account whose email it reports.
     local local_rpc_dir
     local_rpc_dir="$(mktemp -d)"
     antigravity_local_rpc_collect "$local_rpc_dir" "$endpoint" 2>/dev/null || true
@@ -189,6 +188,13 @@ fetch_antigravity_native() {
         antigravity_collect_payload "$unified_payload" "CLI keyring" unified
         antigravity_collect_payload "$keyring_payload" "CLI keyring" legacy
       else
+        # Without a desktop keyring the unified sign-in is kept in a file.
+        for token_file in "${HOME}/.gemini/antigravity-cli/antigravity-oauth-token-unified" \
+                          "${HOME}/.gemini/jetski-standalone-oauth-token-unified"; do
+          [ -s "$token_file" ] && [ -r "$token_file" ] || continue
+          antigravity_collect_payload "$(cat "$token_file" 2>/dev/null || true)" "CLI file" unified
+          break
+        done
         for token_file in "${HOME}/.gemini/antigravity-cli/antigravity-oauth-token" \
                           "${XDG_CONFIG_HOME:-$HOME/.config}/antigravity-cli/antigravity-oauth-token" \
                           "${HOME}/.gemini/antigravity-acp/acp_token.json"; do
@@ -215,6 +221,16 @@ fetch_antigravity_native() {
     done
     unset ANTIGRAVITY_LOCAL_RPC_DIR_ACTIVE
     rm -rf "$local_rpc_dir"
+
+    # An account that one session answered for is not in error because another
+    # session of the same account failed.
+    if [ -s "$accounts_file" ] && [ -s "$account_errors_file" ]; then
+      jq -c --slurpfile accounts "$accounts_file" '
+        (.email | ascii_downcase) as $email
+        | select(($email | contains("@") | not) or (any($accounts[]; (.email | ascii_downcase) == $email) | not))
+      ' "$account_errors_file" > "$account_errors_file.open" 2>/dev/null \
+        && mv "$account_errors_file.open" "$account_errors_file"
+    fi
   fi
 
   # A tracked account card shows only its own errors: a failed refresh of an

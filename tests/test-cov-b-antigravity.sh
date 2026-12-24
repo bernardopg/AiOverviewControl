@@ -68,10 +68,10 @@ jq -e '.[0].error.code == 1 and .[0].error.kind == "provider" and (.[0].error.me
   || fail "malformed OAuth response was not reported"
 
 # Local language server: the running app answers retrieveUserQuotaSummary over
-# loopback Connect-RPC, and that answer is used only for the account whose
-# email GetUserStatus reports. Process 4242 is the app's server; 5151 is a
-# shell whose command line merely mentions the path, which `pgrep -f` would
-# have picked.
+# loopback Connect-RPC. That answer adds the groups the cloud leaves out, only
+# for the account whose email GetUserStatus reports. Process 4242 is the app's
+# server; 5151 is a shell whose command line merely mentions the path, which
+# `pgrep -f` would have picked.
 mkdir -p "$TMP/proc/4242" "$TMP/proc/5151"
 printf '/opt/Antigravity/resources/bin/language_server\0--standalone\0--csrf_token\0csrf-fixture-secret\0--https_server_port\0000\0' \
   > "$TMP/proc/4242/cmdline"
@@ -119,7 +119,7 @@ case "$url" in
   https://127.0.0.1:44123/*GetUserStatus|https://127.0.0.1:46001/*GetUserStatus)
     printf '{"userStatus":{"email":"%s","name":"Dev"}}' "${AG_TEST_LOCAL_EMAIL:-Dev@Example.com}" >"$out"; printf '200' ;;
   https://127.0.0.1:44123/*RetrieveUserQuotaSummary)
-    printf '%s' '{"response":{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.4,"resetTime":"2026-11-14T11:11:03Z"}]},{"displayName":"Gemini 4 Argon","buckets":[{"bucketId":"argon-5h","window":"5h","resetTime":"2026-11-08T20:00:00Z"}]},{"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-weekly","window":"weekly","remaining":{"remainingFraction":0.75},"resetTime":"2026-11-14T11:11:03Z"}]}]}}' >"$out"
+    printf '%s' '{"response":{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.4,"resetTime":"2026-11-14T11:11:03Z"}]},{"displayName":"Gemini 4 Argon","buckets":[{"bucketId":"argon-5h","window":"5h","resetTime":"2026-11-08T20:00:00Z"},{"bucketId":"argon-weekly","window":"weekly","remaining":{"remainingFraction":0.9}}]},{"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-weekly","window":"weekly","remaining":{"remainingFraction":0.75},"resetTime":"2026-11-14T11:11:03Z"}]}]}}' >"$out"
     printf '200' ;;
   https://127.0.0.1:*|https://0.0.0.0:*)
     echo "unexpected local port: $url" >&2; exit 7 ;;
@@ -137,23 +137,23 @@ local_run() {
     bash "$ROOT/providers/get-provider-usage" antigravity ''
 }
 
-# 1. Matching email (case-insensitive): the local answer, with every group,
-#    a nested `remaining.remainingFraction`, and a bucket whose omitted
-#    fraction (protobuf drops zero) reads as used up.
+# 1. Matching email (case-insensitive): the cloud's numbers, plus the groups
+#    only the app lists: a bucket whose omitted fraction (protobuf drops zero)
+#    reads as used up, and one with a nested `remaining.remainingFraction`.
+#    The app's answer is cached, so a group both list keeps the cloud's 50%
+#    over the app's 25% (issue #173).
+GROUPS_MERGED='([.[0].accounts[0].windows[].group] == ["Gemini Models", "Claude & OpenAI Models", "Gemini 4 Argon", "Gemini 4 Argon"])'
 out="$(local_run env)"
 jq -e '
   .[0].error == null
   and .[0].accounts[0].email == "dev@example.com"
-  and .[0].accounts[0].loginMethod == "Antigravity app (local language server)"
-  and ([.[0].accounts[0].windows[].group] == ["Gemini Models", "Claude & OpenAI Models", "Gemini 4 Argon"])
+  and .[0].accounts[0].loginMethod == "IDE session OAuth (refreshed)"
+  and ([.[0].accounts[0].windows[].group] == ["Gemini Models", "Claude & OpenAI Models", "Gemini 4 Argon", "Gemini 4 Argon"])
   and ([.[0].accounts[0].windows[] | select(.group == "Gemini Models")][0].usedPercent == 60)
-  and ([.[0].accounts[0].windows[] | select(.group == "Claude & OpenAI Models")][0].usedPercent == 25)
-  and ([.[0].accounts[0].windows[] | select(.group == "Gemini 4 Argon")][0].usedPercent == 100)
-' <<<"$out" >/dev/null || fail "local language server summary was not used for its account: $out"
+  and ([.[0].accounts[0].windows[] | select(.group == "Claude & OpenAI Models")][0].usedPercent == 50)
+  and ([.[0].accounts[0].windows[] | select(.group == "Gemini 4 Argon") | .usedPercent] == [100, 10])
+' <<<"$out" >/dev/null || fail "the app's groups were not added to its account: $out"
 grep -q 'RetrieveUserQuotaSummary' "$AG_ARGV_LOG" || fail "local summary was not requested"
-if grep -q 'retrieveUserQuotaSummary\|fetchAvailableModels' "$AG_ARGV_LOG"; then
-  fail "cloud quota endpoint was called although the local server answered"
-fi
 grep -q '44999\|45555' "$AG_ARGV_LOG" && fail "a non-loopback or foreign port was contacted"
 grep -q 'shell-secret' "$AG_CFG_LOG" && fail "the CSRF token was read from a process that is not the language server"
 grep -q 'x-codeium-csrf-token: csrf-fixture-secret' "$AG_CFG_LOG" || fail "CSRF token did not reach the request"
@@ -177,7 +177,7 @@ jq -e '.[0].accounts[0].loginMethod == "IDE session OAuth (refreshed)"' <<<"$out
 printf '/opt/Antigravity/resources/bin/language_server\0--csrf_token=csrf-equals-secret\0' > "$TMP/proc/4242/cmdline"
 out="$(local_run env)"
 grep -q 'x-codeium-csrf-token: csrf-equals-secret' "$AG_CFG_LOG" || fail "--csrf_token=VALUE form was not read"
-jq -e '.[0].accounts[0].loginMethod == "Antigravity app (local language server)"' <<<"$out" >/dev/null || fail "--csrf_token=VALUE summary"
+jq -e "$GROUPS_MERGED" <<<"$out" >/dev/null || fail "--csrf_token=VALUE summary"
 
 # 4b. Antigravity 2.34+ (issue #140): the token is no longer on the command
 #     line; the hub daemon writes it to ~/.gemini/antigravity/daemon/hub_*.json.
@@ -196,8 +196,7 @@ printf '{"pid":8080,"httpsPort":47001,"csrfToken":"idle-secret"}' \
 printf '{"pid":7373,"httpsPort":46001,"httpPort":46002,"csrfToken":"agy-secret","lsVersion":"2.35.0"}' \
   > "$HOME/.gemini/antigravity/daemon/hub_46002.json"
 out="$(local_run env)"
-jq -e '.[0].error == null and .[0].accounts[0].loginMethod == "Antigravity app (local language server)"
-  and ([.[0].accounts[0].windows[].group] == ["Gemini Models", "Claude & OpenAI Models", "Gemini 4 Argon"])' <<<"$out" >/dev/null \
+jq -e ".[0].error == null and $GROUPS_MERGED" <<<"$out" >/dev/null \
   || fail "hub daemon descriptor was not used: $out"
 grep -q 'x-codeium-csrf-token: hub-secret' "$AG_CFG_LOG" || fail "descriptor CSRF token did not reach the request"
 grep -q 'stale-secret' "$AG_CFG_LOG" && fail "a descriptor whose daemon is gone was used"
@@ -216,7 +215,7 @@ printf '{"pid":4242,"httpsPort":45555,"httpPort":44001,"csrfToken":"hub-secret",
   > "$HOME/.gemini/antigravity/daemon/hub_44001.json"
 out="$(local_run env)"
 grep -q '45555' "$AG_ARGV_LOG" && fail "the token was sent to a port another process owns"
-jq -e '.[0].accounts[0].loginMethod == "Antigravity app (local language server)"' <<<"$out" >/dev/null \
+jq -e "$GROUPS_MERGED" <<<"$out" >/dev/null \
   || fail "daemon listeners were not tried after a foreign descriptor port: $out"
 rm -rf "$HOME/.gemini" "$TMP/proc/7373" "$TMP/proc/8080"
 

@@ -126,6 +126,8 @@ It starts with four unavailable cards, creates local session data, clicks
 each Retry badge and verifies the remaining error count. Local telemetry
 must recover before a full refresh. It then checks both bar orientations,
 each expanded dashboard panel and the snapshot read by the Dash card.
+One Antigravity account is signed in twice, with the current and the older
+keyring entry, and must appear once with its real use (issue #173).
 Five PNGs capture the initial failure and each recovered provider.
 
 | Provider | Inputs and assertions |

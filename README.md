@@ -195,6 +195,8 @@ The full list, data sources, and credentials are in [Providers](./docs/providers
 
 ## 📚 Documentation
 
+[Version 2.11.4](./docs/releases/2.11.4.md) shows real Antigravity usage for the
+sign-in that the current app and `agy` CLI share.
 [Version 2.11.3](./docs/releases/2.11.3.md) finds the sign-in that the current
 Antigravity app and `agy` CLI share.
 [Version 2.11.2](./docs/releases/2.11.2.md) shows new options in the settings

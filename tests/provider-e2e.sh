@@ -33,7 +33,7 @@ CODEX
 cat > "$tmp/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -eu
-url= file= config=
+url= file= config= args="$*" code=200
 while (($#)); do
     case "$1" in
         -o) shift; file=$1 ;;
@@ -50,16 +50,38 @@ case "$url" in
         case "$(cat)" in
             1//FIXTUREANTIGRAVITY*) who=work ;;
             1//FIXTUREPERSONAL*) who=personal ;;
+            # One account signed in twice (issue #173): the unified sign-in
+            # only works with its own OAuth client.
+            1//FIXTURESHAREDUNIFIED*) who=shared kind=-unified; [[ "$args" == *client_id=884354919052-* ]] || exit 1 ;;
+            1//FIXTURESHAREDLEGACY*) who=shared kind=-legacy ;;
             *) exit 1 ;;
         esac
         payload=$(printf '{"email":"%s@example.invalid"}' "$who" | base64 | tr -d '=\n' | tr '+/' '-_')
-        printf '{"access_token":"fixture-ag-%s","id_token":"x.%s.x"}' "$who" "$payload" > "$file" ;;
+        printf '{"access_token":"fixture-ag-%s","id_token":"x.%s.x"}' "$who${kind:-}" "$payload" > "$file" ;;
     */v1internal:loadCodeAssist)
         [[ "$config" == *fixture-ag* ]] || exit 1
-        echo '{"cloudaicompanionProject":"fixture","paidTier":{"id":"g1-pro-tier","name":"Google AI Pro"}}' > "$file" ;;
+        # Google names no project for the unified client without its track.
+        if [[ "$config" == *-unified* && "$args" != *"X-Aicode-Account-Track: consumer"* ]]; then
+            echo '{"allowedTiers":[],"ineligibleTiers":[]}' > "$file"
+        else
+            echo '{"cloudaicompanionProject":"fixture","paidTier":{"id":"g1-pro-tier","name":"Google AI Pro"}}' > "$file"
+        fi ;;
+    */v1alpha:fetchQuotaStatus*)
+        # The app's shadow endpoint: a used pool reads as unused.
+        echo '{"quotaSummary":{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"g-weekly","refreshWindowLabel":"weekly","remainingFraction":1}]}]}}' > "$file" ;;
     */v1internal:retrieveUserQuotaSummary)
         [[ "$config" == *fixture-ag* ]] || exit 1
         fraction=0.25
+        if [[ "$config" == *fixture-ag-shared* ]]; then
+            if [[ "$config" == *-unified* && "$args" != *"X-Aicode-Account-Track: consumer"* ]]; then
+                echo '{}' > "$file"; code=403
+            else
+                reset=$(date -u -d '+5 days' +%FT%TZ)
+                printf '{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"g-5h","window":"5h","remainingFraction":0.91,"resetTime":"%s"},{"bucketId":"g-weekly","window":"weekly","remainingFraction":0.53,"resetTime":"%s","description":"You have used some of your weekly limit, it will fully refresh in 5 days."}]},{"displayName":"Claude & OpenAI Models","buckets":[{"bucketId":"c-weekly","window":"weekly","remainingFraction":0.5,"resetTime":"%s"}]}]}' \
+                    "$(date -u -d '+139 minutes' +%FT%TZ)" "$reset" "$reset" > "$file"
+            fi
+            printf %s "$code"; exit
+        fi
         if [[ "$config" == *fixture-ag-personal* ]]; then fraction=0.9; fi
         printf '{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"g-weekly","window":"weekly","remainingFraction":%s,"resetTime":"%s"}]}]}' "$fraction" "$(date -u -d '+1 day' +%FT%TZ)" > "$file" ;;
     *) exit 1 ;;
@@ -67,7 +89,18 @@ esac
 printf 200
 CURL
 printf '#!/bin/bash\necho 2.0.0\n' > "$tmp/bin/claude"
-for cmd in secret-tool notify-send; do printf '#!/bin/bash\nexit 1\n' > "$tmp/bin/$cmd"; done
+printf '#!/bin/bash\nexit 1\n' > "$tmp/bin/notify-send"
+cat > "$tmp/bin/secret-tool" <<'SECRET'
+#!/usr/bin/env bash
+[[ -e "$HOME/ready" ]] || exit 1
+case "$*" in
+    "lookup service gemini username antigravity-unified")
+        echo '{"id_token_email":"shared@example.invalid","unified":true,"token":{"refresh_token":"1//FIXTURESHAREDUNIFIEDOFFLINEONLY000000000"}}' ;;
+    "lookup service gemini username antigravity")
+        echo '{"token":{"refresh_token":"1//FIXTURESHAREDLEGACYOFFLINEONLY0000000000"}}' ;;
+    *) exit 1 ;;
+esac
+SECRET
 chmod +x "$tmp/bin/"*
 cat > "$tmp/prepare" <<'PREP'
 set -eu
@@ -98,7 +131,7 @@ env -i HOME="$tmp/home" PATH="$tmp/bin:/usr/bin:/bin" LANG=en_US.UTF-8 TZ=UTC \
     XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" XDG_CACHE_HOME="$tmp/cache" \
     QT_QPA_PLATFORM=wayland QML_IMPORT_PATH="$1" QML_XHR_ALLOW_FILE_READ=1 AIOC_ROOT="$tmp" AIOC_SHOTS="$out" \
     timeout 100 qs --no-color -p "$tmp/window.qml" > "$tmp/log" 2>&1 || status=$?
-if grep -Eq 'fixture-claude|fixture-ag|FIXTUREANTIGRAVITY|FIXTUREPERSONAL' "$tmp/log" "$tmp/cache/AiOverviewControl/dash-snapshot.json"; then
+if grep -Eq 'fixture-claude|fixture-ag|FIXTUREANTIGRAVITY|FIXTUREPERSONAL|FIXTURESHARED' "$tmp/log" "$tmp/cache/AiOverviewControl/dash-snapshot.json"; then
     echo "FAIL: credential marker in runtime log or snapshot" >&2
     exit 1
 fi

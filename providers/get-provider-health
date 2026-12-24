@@ -89,6 +89,8 @@ has_commandcode_credentials() {
 has_antigravity_file_credentials() {
   local token_file refresh
   for token_file in \
+      "${HOME}/.gemini/antigravity-cli/antigravity-oauth-token-unified" \
+      "${HOME}/.gemini/jetski-standalone-oauth-token-unified" \
       "${HOME}/.gemini/antigravity-cli/antigravity-oauth-token" \
       "${XDG_CONFIG_HOME:-$HOME/.config}/antigravity-cli/antigravity-oauth-token" \
       "${HOME}/.gemini/antigravity-acp/acp_token.json"; do
