@@ -288,9 +288,11 @@ antigravity_refresh_access_token() {
     jq -e '.error == "unauthorized_client"' "$tmp_body" >/dev/null 2>&1 || break
   done
   if [ "$http_status" != "200" ]; then
-    message="$(jq -r 'if .error == "unauthorized_client"
-      then "Google did not accept the Antigravity sign-in for any known OAuth client (unauthorized_client)."
-      else (.error_description // .error.message // .message // empty) end' "$tmp_body" 2>/dev/null || true)"
+    if jq -e '.error == "unauthorized_client"' "$tmp_body" >/dev/null 2>&1; then
+      message="Google did not accept the Antigravity sign-in for any known OAuth client (unauthorized_client)."
+    else
+      message="$(jq -r '.error_description // .error.message // .message // empty' "$tmp_body" 2>/dev/null || true)"
+    fi
     [ -n "$message" ] || message="Antigravity OAuth token refresh returned HTTP ${http_status:-0}."
     rm -f "$tmp_body"
     printf '%s\t%s\n' "${http_status:-1}" "$message" >&2
