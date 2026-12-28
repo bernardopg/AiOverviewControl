@@ -1,6 +1,6 @@
 # ClusterFuzzLite build image for the provider-response fuzzer
 # (tests/fuzz/fuzz_provider_responses.py). The base image ships atheris.
-FROM gcr.io/oss-fuzz-base/base-builder-python@sha256:519fa5a987e08af36052cb26ca80a0e6005b95b8c36acccf858b68a00b24bbd9
+FROM gcr.io/oss-fuzz-base/base-builder-python@sha256:f0a6fbb1425d5b59cbcbb8ac3e0413e072d6a6a320bd81c5233fd2c79287aa8b
 # The adapters run jq at fuzz time and the runner image has none, so the
 # fuzzer bundles the static jq release, verified by checksum.
 ARG JQ_VERSION=1.8.2
